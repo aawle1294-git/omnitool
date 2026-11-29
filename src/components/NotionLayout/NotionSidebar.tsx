@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { CURRENT_VERSION } from '../../data/updateLogs';
 
 interface SubPage {
   id: ActiveTab;
@@ -265,7 +266,7 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
                 className="flex items-center gap-1.5 hover:text-black dark:hover:text-white transition group py-0.5 px-1.5 rounded hover:bg-[#efefed] dark:hover:bg-[#2c2c2c] text-left"
                 title={t('topbar.update.title')}
               >
-                <span className="font-semibold text-[#37352f] dark:text-white">AllDesk v2.0.0</span>
+                <span className="font-semibold text-[#37352f] dark:text-white">AllDesk {CURRENT_VERSION}</span>
                 <span className="px-1.5 py-0.2 rounded-full bg-violet-600 text-white text-[9px] font-bold">
                   NEW
                 </span>

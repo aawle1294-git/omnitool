@@ -9,6 +9,7 @@ import { ActiveTab } from '../../types';
 import { SOFTWARE_APPS } from '../../data/appsData';
 import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { CURRENT_VERSION } from '../../data/updateLogs';
 
 interface HomeViewProps {
   setActiveTab: (tab: ActiveTab) => void;
@@ -41,7 +42,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         tags={[
           { label: L('상태: 준비됨', 'Status: Ready') },
           { label: L('보안: 100% 브라우저 로컬', 'Security: 100% Browser Local') },
-          { label: L('버전: v2.0.0 Pro', 'Version: v2.0.0 Pro') },
+          { label: L(`버전: ${CURRENT_VERSION}`, `Version: ${CURRENT_VERSION}`) },
         ]}
       />
 

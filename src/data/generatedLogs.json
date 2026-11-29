@@ -1,123 +1,143 @@
 [
   {
-    "version": "v2.3.1",
-    "title": "add Google Search Console verification meta tag 외 2건",
-    "releaseDate": "2026-11-28",
+    "version": "v2.4.0",
+    "title": "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동)",
+    "releaseDate": "2026-11-29",
     "isLatest": true,
+    "tag": "기능 추가",
+    "tagColor": "emerald",
+    "summary": "2026-11-29에 반영된 1건의 자동 업데이트 내역입니다.",
+    "highlights": [
+      "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) (d4462ee)"
+    ],
+    "details": [
+      {
+        "category": "✨ 신규 기능",
+        "items": [
+          "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) [d4462ee]"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.3.1",
+    "title": "Google Search Console 소유권 확인 메타 태그 추가 외 2건",
+    "releaseDate": "2026-11-28",
+    "isLatest": false,
     "tag": "최적화 및 보안",
     "tagColor": "blue",
     "summary": "2026-11-28에 반영된 3건의 자동 업데이트 내역입니다.",
     "highlights": [
-      "add Google Search Console verification meta tag (2cdf673)",
-      "remove sidebar sub-page callout box (dbae4a1)",
-      "add second Google Search Console verification meta tag (c2ebc7a)"
+      "Google Search Console 소유권 확인 메타 태그 추가 (2cdf673)",
+      "사이드바 하단 안내 박스 제거 (dbae4a1)",
+      "Google Search Console 추가 소유권 확인 태그 반영 (c2ebc7a)"
     ],
     "details": [
       {
         "category": "⚙️ 인프라 및 개선",
         "items": [
-          "add Google Search Console verification meta tag [2cdf673]",
-          "remove sidebar sub-page callout box [dbae4a1]",
-          "add second Google Search Console verification meta tag [c2ebc7a]"
+          "Google Search Console 소유권 확인 메타 태그 추가 [2cdf673]",
+          "사이드바 하단 안내 박스 제거 [dbae4a1]",
+          "Google Search Console 추가 소유권 확인 태그 반영 [c2ebc7a]"
         ]
       }
     ]
   },
   {
     "version": "v2.3.0",
-    "title": "automate update logs from git commit history on build 외 2건",
+    "title": "Git 커밋 기반 업데이트 로그 자동 생성 시스템 구축 외 2건",
     "releaseDate": "2026-11-27",
     "isLatest": false,
     "tag": "기능 추가",
     "tagColor": "emerald",
     "summary": "2026-11-27에 반영된 3건의 자동 업데이트 내역입니다.",
     "highlights": [
-      "update domain references to omnitool.aawle1294.workers.dev (b2a9461)",
-      "automate update logs from git commit history on build (bd2e548)",
-      "remove Notion branding and local-run references (30da7e8)"
+      "서비스 도메인 주소 및 사이트맵/안내 페이지 업데이트 (b2a9461)",
+      "Git 커밋 기반 업데이트 로그 자동 생성 시스템 구축 (bd2e548)",
+      "불필요한 로컬 실행 파일 및 노션 관련 문구 정리 (30da7e8)"
     ],
     "details": [
       {
         "category": "✨ 신규 기능",
         "items": [
-          "automate update logs from git commit history on build [bd2e548]"
+          "Git 커밋 기반 업데이트 로그 자동 생성 시스템 구축 [bd2e548]"
         ]
       },
       {
         "category": "🛠️ 버그 수정",
         "items": [
-          "update domain references to omnitool.aawle1294.workers.dev [b2a9461]"
+          "서비스 도메인 주소 및 사이트맵/안내 페이지 업데이트 [b2a9461]"
         ]
       },
       {
         "category": "⚙️ 인프라 및 개선",
         "items": [
-          "remove Notion branding and local-run references [30da7e8]"
+          "불필요한 로컬 실행 파일 및 노션 관련 문구 정리 [30da7e8]"
         ]
       }
     ]
   },
   {
     "version": "v2.2.0",
-    "title": "translate all page bodies and tool views to support KO/EN 외 3건",
+    "title": "모든 페이지 및 도구 화면 한국어/영어 다국어 번역 적용 외 3건",
     "releaseDate": "2026-11-26",
     "isLatest": false,
     "tag": "기능 추가",
     "tagColor": "emerald",
     "summary": "2026-11-26에 반영된 4건의 자동 업데이트 내역입니다.",
     "highlights": [
-      "translate all page bodies and tool views to support KO/EN (bd8c2fb)",
-      "prepare repo for Cloudflare Pages deployment (.nvmrc + clean _redirects) (76d7473)",
-      "add wrangler.jsonc for Cloudflare static assets SPA deploy (a1a4b43)",
-      "remove _redirects (handled by wrangler single-page-application) (41367a5)"
+      "모든 페이지 및 도구 화면 한국어/영어 다국어 번역 적용 (bd8c2fb)",
+      "Cloudflare 배포 환경 구성 (Node 20 및 SPA 라우팅 준비) (76d7473)",
+      "Cloudflare 정적 SPA 배포 설정(wrangler.jsonc) 추가 (a1a4b43)",
+      "SPA 리다이렉트 충돌(_redirects) 제거 (41367a5)"
     ],
     "details": [
       {
         "category": "✨ 신규 기능",
         "items": [
-          "translate all page bodies and tool views to support KO/EN [bd8c2fb]"
+          "모든 페이지 및 도구 화면 한국어/영어 다국어 번역 적용 [bd8c2fb]"
         ]
       },
       {
         "category": "🛠️ 버그 수정",
         "items": [
-          "remove _redirects (handled by wrangler single-page-application) [41367a5]"
+          "SPA 리다이렉트 충돌(_redirects) 제거 [41367a5]"
         ]
       },
       {
         "category": "⚙️ 인프라 및 개선",
         "items": [
-          "prepare repo for Cloudflare Pages deployment (.nvmrc + clean _redirects) [76d7473]",
-          "add wrangler.jsonc for Cloudflare static assets SPA deploy [a1a4b43]"
+          "Cloudflare 배포 환경 구성 (Node 20 및 SPA 라우팅 준비) [76d7473]",
+          "Cloudflare 정적 SPA 배포 설정(wrangler.jsonc) 추가 [a1a4b43]"
         ]
       }
     ]
   },
   {
     "version": "v2.1.0",
-    "title": "add KO/EN language toggle with full translation system (LanguageContext + t()) 외 2건",
+    "title": "한국어/영어(KO/EN) 다국어 전환 시스템 구축 외 2건",
     "releaseDate": "2026-11-25",
     "isLatest": false,
     "tag": "기능 추가",
     "tagColor": "emerald",
     "summary": "2026-11-25에 반영된 3건의 자동 업데이트 내역입니다.",
     "highlights": [
-      "PDF rotation safe extraction + stronger Netlify badge blocker (d8b848a)",
-      "add KO/EN language toggle with full translation system (LanguageContext + t()) (6ecf81b)",
-      "prevent Netlify badge MutationObserver from removing app script on netlify.app domain (8108587)"
+      "PDF 회전 처리 안정화 및 배지 차단 강화 (d8b848a)",
+      "한국어/영어(KO/EN) 다국어 전환 시스템 구축 (6ecf81b)",
+      "배포 도메인에서 앱 스크립트가 차단되던 문제 해결 (8108587)"
     ],
     "details": [
       {
         "category": "✨ 신규 기능",
         "items": [
-          "add KO/EN language toggle with full translation system (LanguageContext + t()) [6ecf81b]"
+          "한국어/영어(KO/EN) 다국어 전환 시스템 구축 [6ecf81b]"
         ]
       },
       {
         "category": "🛠️ 버그 수정",
         "items": [
-          "PDF rotation safe extraction + stronger Netlify badge blocker [d8b848a]",
-          "prevent Netlify badge MutationObserver from removing app script on netlify.app domain [8108587]"
+          "PDF 회전 처리 안정화 및 배지 차단 강화 [d8b848a]",
+          "배포 도메인에서 앱 스크립트가 차단되던 문제 해결 [8108587]"
         ]
       }
     ]

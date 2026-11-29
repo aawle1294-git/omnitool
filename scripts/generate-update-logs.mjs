@@ -22,17 +22,65 @@ function classifyCommit(subject) {
   return 'chore';
 }
 
+const EXACT_TRANSLATIONS = [
+  ['add KO/EN language toggle with full translation system (LanguageContext + t())', '한국어/영어(KO/EN) 다국어 전환 시스템 구축'],
+  ['fix: PDF rotation safe extraction + stronger Netlify badge blocker', 'PDF 회전 처리 안정화 및 배지 차단 강화'],
+  ['prevent Netlify badge MutationObserver from removing app script on netlify.app domain', '배포 도메인에서 앱 스크립트가 차단되던 문제 해결'],
+  ['translate all page bodies and tool views to support KO/EN', '모든 페이지 및 도구 화면 한국어/영어 다국어 번역 적용'],
+  ['prepare repo for Cloudflare Pages deployment (.nvmrc + clean _redirects)', 'Cloudflare 배포 환경 구성 (Node 20 및 SPA 라우팅 준비)'],
+  ['add wrangler.jsonc for Cloudflare static assets SPA deploy', 'Cloudflare 정적 SPA 배포 설정(wrangler.jsonc) 추가'],
+  ['remove _redirects (handled by wrangler single-page-application)', 'SPA 리다이렉트 충돌(_redirects) 제거'],
+  ['update domain references to omnitool.aawle1294.workers.dev', '서비스 도메인 주소 및 사이트맵/안내 페이지 업데이트'],
+  ['automate update logs from git commit history on build', 'Git 커밋 기반 업데이트 로그 자동 생성 시스템 구축'],
+  ['remove Notion branding and local-run references', '불필요한 로컬 실행 파일 및 노션 관련 문구 정리'],
+  ['add Google Search Console verification meta tag', 'Google Search Console 소유권 확인 메타 태그 추가'],
+  ['remove sidebar sub-page callout box', '사이드바 하단 안내 박스 제거'],
+  ['add second Google Search Console verification meta tag', 'Google Search Console 추가 소유권 확인 태그 반영'],
+  ['add GIF search tool with free search, Giphy support, and PetPet integration', 'GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동)'],
+];
+
+function toKoreanText(rawSubject) {
+  const stripped = stripPrefix(rawSubject);
+  // Already contains Korean characters
+  if (/[가-힣]/.test(stripped)) {
+    return stripped;
+  }
+
+  const exact = EXACT_TRANSLATIONS.find(
+    ([en]) => en.toLowerCase() === stripped.toLowerCase() || en.toLowerCase() === rawSubject.toLowerCase()
+  );
+  if (exact) return exact[1];
+
+  // Fallback keyword translation for future English commits
+  let ko = stripped
+    .replace(/\badd\b/gi, '추가:')
+    .replace(/\bfix\b/gi, '수정:')
+    .replace(/\bupdate\b/gi, '업데이트:')
+    .replace(/\bremove\b/gi, '제거:')
+    .replace(/\bimprove\b/gi, '개선:')
+    .replace(/\brefactor\b/gi, '리팩토링:')
+    .replace(/\boptimize\b/gi, '최적화:')
+    .replace(/\btranslate\b/gi, '번역:')
+    .replace(/\bsupport\b/gi, '지원')
+    .replace(/\bfeature\b/gi, '기능')
+    .replace(/\bpage\b/gi, '페이지')
+    .replace(/\bmodal\b/gi, '모달')
+    .replace(/\bbutton\b/gi, '버튼')
+    .replace(/\bsidebar\b/gi, '사이드바')
+    .replace(/\bsearch\b/gi, '검색');
+
+  return ko;
+}
+
 function generate() {
   let raw = '';
   try {
-    // Check if BASE_COMMIT exists in current git history (shallow clones might not have it)
     execSync(`git cat-file -e ${BASE_COMMIT}`, { cwd: rootDir, stdio: 'ignore' });
     raw = execSync(`git log ${BASE_COMMIT}..HEAD --reverse --format="%h|%ad|%s" --date=short`, {
       cwd: rootDir,
       encoding: 'utf8',
     }).trim();
   } catch {
-    // Fallback: if git is unavailable or shallow clone, keep existing file or write empty array
     if (!existsSync(outFile)) {
       mkdirSync(dirname(outFile), { recursive: true });
       writeFileSync(outFile, '[]\n', 'utf8');
@@ -56,7 +104,6 @@ function generate() {
     })
     .filter((c) => c.hash && c.date && c.subject && !c.subject.startsWith('Merge '));
 
-  // Group commits by date in chronological order
   const byDate = new Map();
   for (const c of commits) {
     if (!byDate.has(c.date)) byDate.set(c.date, []);
@@ -94,20 +141,23 @@ function generate() {
       tagColor = 'amber';
     }
 
-    // Prefer feat/fix commit as headline title
     const primary =
       list.find((c) => classifyCommit(c.subject) === 'feat') ||
       list.find((c) => classifyCommit(c.subject) === 'fix') ||
       list[0];
 
-    const title = stripPrefix(primary.subject);
-    const highlights = list.map((c) => `${stripPrefix(c.subject)} (${c.hash})`);
+    const title = toKoreanText(primary.subject);
+    const highlights = list.map((c) => `${toKoreanText(c.subject)} (${c.hash})`);
 
-    const featItems = list.filter((c) => classifyCommit(c.subject) === 'feat').map((c) => `${stripPrefix(c.subject)} [${c.hash}]`);
-    const fixItems = list.filter((c) => classifyCommit(c.subject) === 'fix').map((c) => `${stripPrefix(c.subject)} [${c.hash}]`);
+    const featItems = list
+      .filter((c) => classifyCommit(c.subject) === 'feat')
+      .map((c) => `${toKoreanText(c.subject)} [${c.hash}]`);
+    const fixItems = list
+      .filter((c) => classifyCommit(c.subject) === 'fix')
+      .map((c) => `${toKoreanText(c.subject)} [${c.hash}]`);
     const otherItems = list
       .filter((c) => !['feat', 'fix'].includes(classifyCommit(c.subject)))
-      .map((c) => `${stripPrefix(c.subject)} [${c.hash}]`);
+      .map((c) => `${toKoreanText(c.subject)} [${c.hash}]`);
 
     const details = [];
     if (featItems.length > 0) details.push({ category: '✨ 신규 기능', items: featItems });
@@ -127,7 +177,6 @@ function generate() {
     });
   }
 
-  // Newest first
   generated.reverse();
   if (generated.length > 0) {
     generated[0].isLatest = true;

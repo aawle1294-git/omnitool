@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { CURRENT_VERSION } from '../../data/updateLogs';
 
 interface NotionTopBarProps {
   activeTab: ActiveTab;
@@ -106,7 +107,7 @@ export const NotionTopBar: React.FC<NotionTopBarProps> = ({
             title={t('topbar.update.title')}
           >
             <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 group-hover:rotate-12 transition-transform" />
-            <span>v2.0.0</span>
+            <span>{CURRENT_VERSION}</span>
             <span className="hidden sm:inline">{t('topbar.update')}</span>
             <span className="w-1.5 h-1.5 rounded-full bg-violet-600 animate-pulse" />
           </button>
