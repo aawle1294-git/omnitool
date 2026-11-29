@@ -3,11 +3,12 @@ import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 import {
   Upload, Download, Loader2, Play, Pause, SkipBack, SkipForward,
   RotateCcw, Sparkles, Image as ImageIcon, Link as LinkIcon,
-  CheckCircle2, Info, Move
+  CheckCircle2, Info, Move, Search
 } from 'lucide-react';
 import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { saveAs } from 'file-saver';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { GifSearchPanel } from './GifSearchPanel';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Authentic PetPet Constants & Algorithm (by benisland)
@@ -48,6 +49,8 @@ const FRAME_OFFSETS = [
 export const FunToolsView: React.FC = () => {
   const { lang } = useLanguage();
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
+
+  const [funTab, setFunTab] = useState<'petpet' | 'gif-search'>('petpet');
 
   // Hand Sprite Image
   const handRef = useRef<HTMLImageElement | null>(null);
@@ -301,20 +304,82 @@ export const FunToolsView: React.FC = () => {
     }
   };
 
+  const handleSendGifToPetPet = (gifUrl: string) => {
+    setSpriteSrc(gifUrl);
+    setUrlInput(gifUrl);
+    setExportedUrl(null);
+    setFunTab('petpet');
+  };
+
   return (
     <div className="space-y-6 pb-20">
       <NotionPageHeader
-        icon="🐾"
-        title={L('PetPet GIF 생성기', 'PetPet GIF Generator')}
-        description={L('사진이나 일러스트를 업로드하면 귀엽게 쓰다듬는 오리지널 PetPet 밈 GIF를 생성합니다. 위치, 크기, 눌림 강도, 속도를 자유롭게 조절할 수 있습니다.', 'Upload a photo or illustration to generate the classic cute head-patting PetPet meme GIF. Freely adjust position, size, squish intensity, and speed.')}
-        tags={[
-          { label: L('오리지널 손 스프라이트 (5 Frames)', 'Original Hand Sprite (5 Frames)') },
-          { label: L('실시간 드래그 위치 조정', 'Real-time Drag Positioning') },
-          { label: L('Flip / Squish / Speed 정밀 제어', 'Precise Flip / Squish / Speed Control') },
-          { label: L('100% 브라우저 로컬 처리', '100% Local Browser Processing') },
-        ]}
+        icon={funTab === 'gif-search' ? '🔍' : '🐾'}
+        title={
+          funTab === 'gif-search'
+            ? L('GIF 검색기', 'GIF Search')
+            : L('PetPet GIF 생성기', 'PetPet GIF Generator')
+        }
+        description={
+          funTab === 'gif-search'
+            ? L(
+                '원하는 움직이는 GIF를 즉시 검색하고 다운로드하거나 링크를 복사하고, PetPet 생성기로 바로 보낼 수 있습니다.',
+                'Search animated GIFs instantly, download or copy URLs, or send directly to the PetPet Generator.'
+              )
+            : L(
+                '사진이나 일러스트를 업로드하면 귀엽게 쓰다듬는 오리지널 PetPet 밈 GIF를 생성합니다. 위치, 크기, 눌림 강도, 속도를 자유롭게 조절할 수 있습니다.',
+                'Upload a photo or illustration to generate the classic cute head-patting PetPet meme GIF. Freely adjust position, size, squish intensity, and speed.'
+              )
+        }
+        tags={
+          funTab === 'gif-search'
+            ? [
+                { label: L('API 키 없이 무료 검색', 'Free Search Without API Key') },
+                { label: L('Giphy 밈 검색 지원', 'Optional Giphy Support') },
+                { label: L('원클릭 저장 · URL 복사', 'One-Click Save & Copy') },
+                { label: L('PetPet 즉시 연동', 'Send to PetPet') },
+              ]
+            : [
+                { label: L('오리지널 손 스프라이트 (5 Frames)', 'Original Hand Sprite (5 Frames)') },
+                { label: L('실시간 드래그 위치 조정', 'Real-time Drag Positioning') },
+                { label: L('Flip / Squish / Speed 정밀 제어', 'Precise Flip / Squish / Speed Control') },
+                { label: L('100% 브라우저 로컬 처리', '100% Local Browser Processing') },
+              ]
+        }
       />
 
+      {/* Fun Tools Sub-Navigation Tabs */}
+      <div className="flex items-center gap-2 border-b border-[#e9e9e7] dark:border-[#2f2f2f] pb-3">
+        <button
+          type="button"
+          onClick={() => setFunTab('petpet')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            funTab === 'petpet'
+              ? 'bg-black dark:bg-white text-white dark:text-black shadow-xs'
+              : 'bg-[#f7f6f3] dark:bg-[#232323] text-[#787774] hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <span>🐾</span>
+          <span>{L('PetPet GIF 생성기', 'PetPet GIF Generator')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFunTab('gif-search')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            funTab === 'gif-search'
+              ? 'bg-black dark:bg-white text-white dark:text-black shadow-xs'
+              : 'bg-[#f7f6f3] dark:bg-[#232323] text-[#787774] hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <Search className="w-3.5 h-3.5" />
+          <span>{L('GIF 검색기', 'GIF Search')}</span>
+        </button>
+      </div>
+
+      {funTab === 'gif-search' ? (
+        <GifSearchPanel onSendToPetPet={handleSendGifToPetPet} />
+      ) : (
+      <>
       {/* Main Notion-Style 2-Column Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
@@ -691,6 +756,8 @@ export const FunToolsView: React.FC = () => {
         </div>
 
       </div>
+      </>
+      )}
     </div>
   );
 };
