@@ -22,15 +22,17 @@ import {
   Bookmark,
   Search,
   ShieldCheck,
-  Lock
+  Lock,
+  Dices
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { copyToClipboard } from '../../utils/formatters';
 import { saveAs } from 'file-saver';
 import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { RandomNameGeneratorPanel } from './RandomNameGeneratorPanel';
 
-type ToolCategory = 'qr' | 'password' | 'text' | 'calc' | 'notes';
+type ToolCategory = 'qr' | 'password' | 'text' | 'calc' | 'notes' | 'names';
 
 interface SavedPassword {
   id: string;
@@ -600,6 +602,17 @@ export const ExtraToolsView: React.FC = () => {
         >
           <FileText className="w-3.5 h-3.5" />
           <span>{L('빠른 메모 & 투두', 'Quick Notes & Todo')}</span>
+        </button>
+        <button
+          onClick={() => setActiveTool('names')}
+          className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition ${
+            activeTool === 'names'
+              ? 'bg-black dark:bg-white text-white dark:text-black'
+              : 'text-[#787774] hover:bg-[#efefed] dark:hover:bg-[#2c2c2c]'
+          }`}
+        >
+          <Dices className="w-3.5 h-3.5" />
+          <span>{L('랜덤 이름 생성기', 'Random Name Generator')}</span>
         </button>
       </div>
 
@@ -1327,6 +1340,8 @@ export const ExtraToolsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {activeTool === 'names' && <RandomNameGeneratorPanel />}
     </div>
   );
 };

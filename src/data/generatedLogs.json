@@ -1,20 +1,22 @@
 [
   {
     "version": "v2.4.0",
-    "title": "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동)",
+    "title": "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) 외 1건",
     "releaseDate": "2026-11-29",
     "isLatest": true,
     "tag": "기능 추가",
     "tagColor": "emerald",
-    "summary": "2026-11-29에 반영된 1건의 자동 업데이트 내역입니다.",
+    "summary": "2026-11-29에 반영된 2건의 자동 업데이트 내역입니다.",
     "highlights": [
-      "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) (d4462ee)"
+      "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) (d4462ee)",
+      "업데이트 로그 자동 한국어 번역 및 버전 배지 동기화 (29d47d2)"
     ],
     "details": [
       {
         "category": "✨ 신규 기능",
         "items": [
-          "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) [d4462ee]"
+          "GIF 검색기 추가 (무료 검색, Giphy 지원, PetPet 연동) [d4462ee]",
+          "업데이트 로그 자동 한국어 번역 및 버전 배지 동기화 [29d47d2]"
         ]
       }
     ]
