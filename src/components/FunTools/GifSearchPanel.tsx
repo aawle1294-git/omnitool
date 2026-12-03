@@ -14,7 +14,7 @@ export interface GifItem {
   width: number;
   height: number;
   sizeBytes?: number;
-  source: 'wikimedia' | 'giphy';
+  source: 'wikimedia' | 'tenor' | 'giphy';
   sourcePage?: string;
 }
 
@@ -22,7 +22,7 @@ interface GifSearchPanelProps {
   onSendToPetPet?: (gifUrl: string) => void;
 }
 
-type SearchSource = 'wikimedia' | 'giphy';
+type SearchSource = 'wikimedia' | 'tenor' | 'giphy';
 
 const KO_TO_EN_MAP: Record<string, string> = {
   '고양이': 'cat',
@@ -85,6 +85,13 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
 
   const [source, setSource] = useState<SearchSource>('wikimedia');
+  const [tenorKey, setTenorKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem('alldesk_tenor_key') || '';
+    } catch {
+      return '';
+    }
+  });
   const [giphyKey, setGiphyKey] = useState<string>(() => {
     try {
       return localStorage.getItem('alldesk_giphy_key') || '';
@@ -99,6 +106,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState<number>(0);
+  const [tenorPos, setTenorPos] = useState<string>('');
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -197,12 +205,70 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
     setResults((prev) => (append ? [...prev, ...items] : items));
   };
 
+  const searchTenor = async (q: string, nextPos: string, append: boolean) => {
+    if (!tenorKey.trim()) {
+      throw new Error(
+        L(
+          'Tenor GIF 검색을 사용하려면 상단에서 무료 Tenor v2 API 키를 입력해 주세요.',
+          'Please enter your free Tenor v2 API key above to search Tenor.'
+        )
+      );
+    }
+    const cleanQ = q.trim() || 'cat';
+    const params = new URLSearchParams({
+      key: tenorKey.trim(),
+      client_key: 'alldesk',
+      q: cleanQ,
+      limit: '16',
+      media_filter: 'gif,tinygif',
+      locale: lang === 'en' ? 'en_US' : 'ko_KR',
+    });
+    if (nextPos) {
+      params.set('pos', nextPos);
+    }
+
+    const res = await fetch(`https://tenor.googleapis.com/v2/search?${params.toString()}`);
+    if (!res.ok) {
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        throw new Error(L('Tenor API 키가 올바르지 않거나 만료되었습니다.', 'Invalid or unauthorized Tenor API key.'));
+      }
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const list = Array.isArray(data?.results) ? data.results : [];
+    const items: GifItem[] = list
+      .map((t: any) => {
+        const gif = t.media_formats?.gif || {};
+        const tiny = t.media_formats?.tinygif || gif;
+        const dims = Array.isArray(gif.dims) ? gif.dims : [0, 0];
+        return {
+          id: `tn-${t.id}`,
+          title: t.content_description || t.title || 'Tenor GIF',
+          url: gif.url || tiny.url,
+          previewUrl: tiny.url || gif.url,
+          width: Number(dims[0] || 0),
+          height: Number(dims[1] || 0),
+          sizeBytes: Number(gif.size || 0) || undefined,
+          source: 'tenor' as const,
+          sourcePage: t.itemurl,
+        };
+      })
+      .filter((item: GifItem) => Boolean(item.url));
+
+    const nextCursor = typeof data?.next === 'string' ? data.next : '';
+    setTenorPos(nextCursor);
+    setHasMore(Boolean(nextCursor) && items.length > 0);
+    setResults((prev) => (append ? [...prev, ...items] : items));
+  };
+
   const runSearch = useCallback(
     async (searchTerm: string, nextOffset = 0, append = false, targetSource = source) => {
       setLoading(true);
       setError(null);
       try {
-        if (targetSource === 'giphy') {
+        if (targetSource === 'tenor') {
+          await searchTenor(searchTerm, append ? tenorPos : '', append);
+        } else if (targetSource === 'giphy') {
           await searchGiphy(searchTerm, nextOffset, append);
         } else {
           await searchWikimedia(searchTerm, nextOffset, append);
@@ -214,7 +280,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
         setLoading(false);
       }
     },
-    [source, giphyKey, lang]
+    [source, tenorKey, tenorPos, giphyKey, lang]
   );
 
   useEffect(() => {
@@ -224,6 +290,13 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     runSearch(query, 0, false);
+  };
+
+  const handleSaveTenorKey = (val: string) => {
+    setTenorKey(val);
+    try {
+      localStorage.setItem('alldesk_tenor_key', val);
+    } catch {}
   };
 
   const handleSaveGiphyKey = (val: string) => {
@@ -264,7 +337,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
       <div className="p-5 rounded-2xl bg-white dark:bg-[#1f1f1f] border border-[#e9e9e7] dark:border-[#2f2f2f] shadow-xs space-y-4">
         {/* Source Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setSource('wikimedia')}
@@ -275,6 +348,20 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
               }`}
             >
               🌐 {L('무료 GIF 검색 (키 불필요)', 'Free GIF Search (No Key)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSource('tenor');
+                if (!tenorKey.trim()) setShowKeyInput(true);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
+                source === 'tenor'
+                  ? 'bg-blue-600 text-white border-transparent shadow-xs'
+                  : 'bg-[#f7f6f3] dark:bg-[#282828] text-[#787774] border-[#e9e9e7] dark:border-[#333] hover:text-black dark:hover:text-white'
+              }`}
+            >
+              🎬 Tenor GIF
             </button>
             <button
               type="button"
@@ -298,44 +385,83 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
             className="flex items-center gap-1.5 text-[11px] font-semibold text-[#787774] hover:text-[#37352f] dark:hover:text-white transition"
           >
             <Key className="w-3.5 h-3.5" />
-            <span>{L('Giphy API 키 설정', 'Giphy API Key')}</span>
+            <span>{L('Tenor / Giphy API 키 설정', 'API Key Settings')}</span>
           </button>
         </div>
 
-        {/* Optional Giphy API Key Bar */}
+        {/* Optional Tenor & Giphy API Key Bar */}
         {showKeyInput && (
-          <div className="p-3.5 rounded-xl bg-[#f7f6f3] dark:bg-[#252525] border border-[#e9e9e7] dark:border-[#333] space-y-2 text-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="font-semibold text-[#37352f] dark:text-white">
-                {L('Giphy API Key (브라우저에만 저장됨)', 'Giphy API Key (Saved locally in browser)')}
-              </span>
-              <a
-                href="https://developers.giphy.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] text-violet-600 dark:text-violet-400 hover:underline"
-              >
-                <span>{L('무료 키 발급받기', 'Get free key')}</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                value={giphyKey}
-                onChange={(e) => handleSaveGiphyKey(e.target.value)}
-                placeholder={L('Giphy API 키를 붙여넣으세요...', 'Paste your Giphy API key...')}
-                className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#191919] border border-[#e9e9e7] dark:border-[#3a3a3a] text-xs outline-none focus:border-violet-500"
-              />
-              {source === 'giphy' && (
-                <button
-                  type="button"
-                  onClick={() => runSearch(query, 0, false, 'giphy')}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 text-white font-bold text-xs hover:bg-violet-700 transition"
+          <div className="p-3.5 rounded-xl bg-[#f7f6f3] dark:bg-[#252525] border border-[#e9e9e7] dark:border-[#333] space-y-3 text-xs">
+            {/* Tenor Key */}
+            <div className="space-y-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="font-semibold text-[#37352f] dark:text-white">
+                  {L('Tenor v2 API Key (브라우저에만 저장됨)', 'Tenor v2 API Key (Saved locally)')}
+                </span>
+                <a
+                  href="https://developers.google.com/tenor/guides/quickstart"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
                 >
-                  {L('적용', 'Apply')}
-                </button>
-              )}
+                  <span>{L('Google Tenor 무료 키 발급', 'Get free Tenor key')}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={tenorKey}
+                  onChange={(e) => handleSaveTenorKey(e.target.value)}
+                  placeholder={L('Tenor v2 API 키를 붙여넣으세요...', 'Paste your Tenor v2 API key...')}
+                  className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#191919] border border-[#e9e9e7] dark:border-[#3a3a3a] text-xs outline-none focus:border-blue-500"
+                />
+                {source === 'tenor' && (
+                  <button
+                    type="button"
+                    onClick={() => runSearch(query, 0, false, 'tenor')}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition"
+                  >
+                    {L('적용', 'Apply')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Giphy Key */}
+            <div className="space-y-1.5 pt-2 border-t border-[#e9e9e7] dark:border-[#333]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="font-semibold text-[#37352f] dark:text-white">
+                  {L('Giphy API Key (브라우저에만 저장됨)', 'Giphy API Key (Saved locally)')}
+                </span>
+                <a
+                  href="https://developers.giphy.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] text-violet-600 dark:text-violet-400 hover:underline"
+                >
+                  <span>{L('Giphy 무료 키 발급받기', 'Get free Giphy key')}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={giphyKey}
+                  onChange={(e) => handleSaveGiphyKey(e.target.value)}
+                  placeholder={L('Giphy API 키를 붙여넣으세요...', 'Paste your Giphy API key...')}
+                  className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#191919] border border-[#e9e9e7] dark:border-[#3a3a3a] text-xs outline-none focus:border-violet-500"
+                />
+                {source === 'giphy' && (
+                  <button
+                    type="button"
+                    onClick={() => runSearch(query, 0, false, 'giphy')}
+                    className="px-3 py-1.5 rounded-lg bg-violet-600 text-white font-bold text-xs hover:bg-violet-700 transition"
+                  >
+                    {L('적용', 'Apply')}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
