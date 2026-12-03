@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   PanelLeftClose,
   PanelLeft,
   Flame,
   FolderOpen,
+  Home,
 } from 'lucide-react';
 import { ActiveTab } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -48,19 +50,8 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
   const L = (ko: string, en: string) => (isEn ? en : ko);
 
   const [showTop5, setShowTop5] = useState<boolean>(true);
-  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
-    'folder-files': true,
-    'folder-images': true,
-    'folder-pdf': false,
-    'folder-media': false,
-    'folder-smart': false,
-    'folder-fun': true,
-    'folder-gif': true,
-  });
-
-  const toggleFolder = (id: string) => {
-    setExpandedFolders((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  // Drill-down folder navigation stack ([] = root)
+  const [folderPath, setFolderPath] = useState<SidebarFolderNode[]>([]);
 
   const handleNavigate = (tab: ActiveTab, subTab?: string) => {
     if (onSelectTool) {
@@ -73,6 +64,11 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
     }
   };
 
+  const handleGoHome = () => {
+    setFolderPath([]);
+    handleNavigate('home');
+  };
+
   const isNodeActive = (node: SidebarFolderNode): boolean => {
     if (!node.tab) return false;
     if (node.subTab) {
@@ -81,64 +77,8 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
     return activeTab === node.tab && !activeSubTab;
   };
 
-  const renderFolderNode = (node: SidebarFolderNode, depth = 0) => {
-    const hasChildren = Boolean(node.children && node.children.length > 0);
-    const expanded = Boolean(expandedFolders[node.id]);
-    const active = isNodeActive(node);
-
-    if (hasChildren) {
-      return (
-        <div key={node.id} className="space-y-0.5">
-          <button
-            type="button"
-            onClick={() => toggleFolder(node.id)}
-            className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold text-[#37352f] dark:text-[#e3e2e0] hover:bg-[#efefed]/80 dark:hover:bg-[#282828] transition ${
-              depth > 0 ? 'text-[11px]' : ''
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <span className="text-sm shrink-0">{node.icon}</span>
-              <span className="truncate">{L(node.nameKo, node.nameEn)}</span>
-            </span>
-            {expanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-[#9b9a97] shrink-0" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-[#9b9a97] shrink-0" />
-            )}
-          </button>
-
-          {expanded && (
-            <div className="ml-2.5 pl-2.5 border-l border-[#e3e2e0] dark:border-[#333] space-y-0.5">
-              {node.children!.map((child) => renderFolderNode(child, depth + 1))}
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    return (
-      <button
-        key={node.id}
-        type="button"
-        onClick={() => node.tab && handleNavigate(node.tab, node.subTab)}
-        className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11px] transition text-left ${
-          active
-            ? 'bg-black dark:bg-white text-white dark:text-black font-bold shadow-2xs'
-            : 'text-[#555] dark:text-[#aaa] hover:text-[#37352f] dark:hover:text-white hover:bg-[#efefed]/80 dark:hover:bg-[#282828]'
-        }`}
-      >
-        <span className="flex items-center gap-2 min-w-0">
-          <span className="text-xs shrink-0">{node.icon}</span>
-          <span className="truncate">{L(node.nameKo, node.nameEn)}</span>
-        </span>
-        {node.tab === 'installer' && selectedAppsCount > 0 && (
-          <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-violet-600 text-white font-bold shrink-0">
-            {selectedAppsCount}
-          </span>
-        )}
-      </button>
-    );
-  };
+  const currentFolder = folderPath.length > 0 ? folderPath[folderPath.length - 1] : null;
+  const currentItems: SidebarFolderNode[] = currentFolder?.children ?? SIDEBAR_FOLDER_TREE;
 
   return (
     <>
@@ -157,45 +97,53 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
         }`}
       >
         <div className="overflow-y-auto no-scrollbar flex-1">
-          {/* Workspace Header */}
-          <div className="flex items-center justify-between p-3 border-b border-[#e9e9e7] dark:border-[#2f2f2f]">
+          {/* Top AllDesk Home Button Header */}
+          <div className="flex items-center justify-between p-2.5 border-b border-[#e9e9e7] dark:border-[#2f2f2f] gap-1">
             {isOpen ? (
-              <div
-                onClick={() => handleNavigate('home')}
-                className="flex items-center gap-2.5 overflow-hidden cursor-pointer"
+              <button
+                type="button"
+                onClick={handleGoHome}
+                className={`flex-1 flex items-center gap-2.5 px-2 py-1.5 rounded-lg overflow-hidden text-left transition ${
+                  activeTab === 'home'
+                    ? 'bg-white dark:bg-[#2a2a2a] shadow-2xs border border-[#e3e2e0] dark:border-[#383838]'
+                    : 'hover:bg-[#efefed] dark:hover:bg-[#2a2a2a]'
+                }`}
+                title={L('홈으로 이동', 'Go to Home')}
               >
                 <div className="w-6 h-6 rounded bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
                   A
                 </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold truncate text-[#37352f] dark:text-white flex items-center gap-1">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-extrabold truncate text-[#37352f] dark:text-white flex items-center gap-1">
                     <span>AllDesk</span>
                   </p>
-                  <p className="text-[10px] text-[#787774] truncate">{t('sidebar.workspace.sub')}</p>
+                  <p className="text-[10px] text-[#787774] truncate">{L('홈으로 이동', 'Home Dashboard')}</p>
                 </div>
-              </div>
+                <Home className="w-3.5 h-3.5 text-[#9b9a97] shrink-0" />
+              </button>
             ) : (
-              <div
-                onClick={() => setIsOpen(true)}
+              <button
+                type="button"
+                onClick={handleGoHome}
                 className="w-8 h-8 rounded bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-xs cursor-pointer mx-auto shadow-2xs"
-                title={t('sidebar.open')}
+                title={L('홈으로 이동', 'Go to Home')}
               >
                 A
-              </div>
+              </button>
             )}
 
             <button
               onClick={() => setIsOpen(!isOpen)}
-              className="p-1 rounded hover:bg-[#efefed] dark:hover:bg-[#2c2c2c] text-[#787774] transition hidden md:block"
+              className="p-1.5 rounded-lg hover:bg-[#efefed] dark:hover:bg-[#2c2c2c] text-[#787774] transition hidden md:block shrink-0"
               title={isOpen ? t('sidebar.close') : t('sidebar.expand')}
             >
               {isOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
             </button>
           </div>
 
-          {/* Quick Actions (Home & Installer Wizard) */}
+          {/* Quick Actions (Installer Wizard) */}
           {isOpen ? (
-            <div className="px-3 pt-3 space-y-1.5">
+            <div className="px-3 pt-3">
               {onOpenWizard && (
                 <button
                   onClick={onOpenWizard}
@@ -208,32 +156,9 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
                   <ChevronRight className="w-3.5 h-3.5 opacity-70 group-hover:translate-x-0.5 transition-transform" />
                 </button>
               )}
-
-              <button
-                onClick={() => handleNavigate('home')}
-                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  activeTab === 'home'
-                    ? 'bg-[#efefed] dark:bg-[#2c2c2c] text-[#37352f] dark:text-white font-bold'
-                    : 'text-[#555] dark:text-[#aaa] hover:bg-[#efefed]/70 dark:hover:bg-[#282828]'
-                }`}
-              >
-                <span>🏠</span>
-                <span>{t('page.home')}</span>
-              </button>
             </div>
           ) : (
             <div className="py-3 flex flex-col items-center gap-2">
-              <button
-                onClick={() => handleNavigate('home')}
-                className={`p-2 rounded-lg text-sm transition ${
-                  activeTab === 'home'
-                    ? 'bg-[#efefed] dark:bg-[#2c2c2c]'
-                    : 'hover:bg-[#efefed]/70 dark:hover:bg-[#282828]'
-                }`}
-                title={t('page.home')}
-              >
-                🏠
-              </button>
               {TOP_POPULAR_TOOLS.map((tool) => (
                 <button
                   key={tool.id}
@@ -247,8 +172,8 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
             </div>
           )}
 
-          {/* TOP 5 POPULAR TOOLS (Above Folder Tree) */}
-          {isOpen && (
+          {/* TOP 5 POPULAR TOOLS (Shown at Root) */}
+          {isOpen && folderPath.length === 0 && (
             <div className="px-3 pt-4 space-y-1.5">
               <button
                 type="button"
@@ -293,18 +218,110 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
             </div>
           )}
 
-          {/* HIERARCHICAL FOLDER TREE */}
+          {/* DRILL-DOWN FOLDER NAVIGATION */}
           {isOpen && (
             <div className="p-3 pt-4 space-y-2">
-              <div className="flex items-center justify-between px-1.5">
-                <span className="text-[10px] font-bold text-[#9b9a97] tracking-wider uppercase flex items-center gap-1">
-                  <FolderOpen className="w-3 h-3" />
-                  <span>{L('도구 폴더', 'Folders')}</span>
-                </span>
-              </div>
+              {currentFolder ? (
+                <div className="space-y-1.5">
+                  {/* Back to parent folder button */}
+                  <button
+                    type="button"
+                    onClick={() => setFolderPath((prev) => prev.slice(0, -1))}
+                    className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#efefed] dark:bg-[#2a2a2a] hover:bg-[#e5e4e0] dark:hover:bg-[#333] text-xs font-bold text-[#37352f] dark:text-white transition"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      {folderPath.length > 1
+                        ? L(
+                            folderPath[folderPath.length - 2].nameKo,
+                            folderPath[folderPath.length - 2].nameEn
+                          )
+                        : L('상위 폴더', 'All Folders')}
+                    </span>
+                  </button>
 
+                  {/* Breadcrumb trail */}
+                  <div className="flex items-center flex-wrap gap-1 px-1.5 text-[10px] text-[#787774] font-mono">
+                    <button
+                      type="button"
+                      onClick={() => setFolderPath([])}
+                      className="hover:text-black dark:hover:text-white hover:underline"
+                    >
+                      {L('전체', 'Root')}
+                    </button>
+                    {folderPath.map((f, idx) => (
+                      <React.Fragment key={f.id}>
+                        <span>/</span>
+                        <button
+                          type="button"
+                          onClick={() => setFolderPath(folderPath.slice(0, idx + 1))}
+                          className={`hover:underline ${
+                            idx === folderPath.length - 1
+                              ? 'font-bold text-[#37352f] dark:text-white'
+                              : ''
+                          }`}
+                        >
+                          {L(f.nameKo, f.nameEn)}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between px-1.5">
+                  <span className="text-[10px] font-bold text-[#9b9a97] tracking-wider uppercase flex items-center gap-1">
+                    <FolderOpen className="w-3 h-3" />
+                    <span>{L('상위 폴더', 'Folders')}</span>
+                  </span>
+                </div>
+              )}
+
+              {/* Current Folder Contents */}
               <nav className="space-y-1">
-                {SIDEBAR_FOLDER_TREE.map((node) => renderFolderNode(node, 0))}
+                {currentItems.map((node) => {
+                  const isFolder = Boolean(node.children && node.children.length > 0);
+                  const active = isNodeActive(node);
+
+                  if (isFolder) {
+                    return (
+                      <button
+                        key={node.id}
+                        type="button"
+                        onClick={() => setFolderPath((prev) => [...prev, node])}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-[#37352f] dark:text-[#e3e2e0] bg-white/60 dark:bg-[#262626]/70 hover:bg-white dark:hover:bg-[#2c2c2c] border border-[#e9e9e7]/80 dark:border-[#303030] transition text-left group"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="text-sm shrink-0">{node.icon}</span>
+                          <span className="truncate">{L(node.nameKo, node.nameEn)}</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-[#9b9a97] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={node.id}
+                      type="button"
+                      onClick={() => node.tab && handleNavigate(node.tab, node.subTab)}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition text-left ${
+                        active
+                          ? 'bg-black dark:bg-white text-white dark:text-black font-bold shadow-2xs'
+                          : 'text-[#555] dark:text-[#bbb] hover:text-[#37352f] dark:hover:text-white hover:bg-[#efefed]/80 dark:hover:bg-[#282828]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm shrink-0">{node.icon}</span>
+                        <span className="truncate">{L(node.nameKo, node.nameEn)}</span>
+                      </span>
+                      {node.tab === 'installer' && selectedAppsCount > 0 && (
+                        <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-violet-600 text-white font-bold shrink-0">
+                          {selectedAppsCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </nav>
             </div>
           )}

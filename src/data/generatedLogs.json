@@ -1,9 +1,29 @@
 [
   {
+    "version": "v2.6.0",
+    "title": "메인페이지 챗지피티 스타일 검색창 및 세분화 폴더 사이드바 개편",
+    "releaseDate": "2026-12-03",
+    "isLatest": true,
+    "tag": "기능 추가",
+    "tagColor": "emerald",
+    "summary": "2026-12-03에 반영된 1건의 자동 업데이트 내역입니다.",
+    "highlights": [
+      "메인페이지 챗지피티 스타일 검색창 및 세분화 폴더 사이드바 개편 (fce0072)"
+    ],
+    "details": [
+      {
+        "category": "✨ 신규 기능",
+        "items": [
+          "메인페이지 챗지피티 스타일 검색창 및 세분화 폴더 사이드바 개편 [fce0072]"
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.5.0",
     "title": "스마트 생산성 도구함에 랜덤 이름 생성기 추가",
     "releaseDate": "2026-12-02",
-    "isLatest": true,
+    "isLatest": false,
     "tag": "기능 추가",
     "tagColor": "emerald",
     "summary": "2026-12-02에 반영된 1건의 자동 업데이트 내역입니다.",
