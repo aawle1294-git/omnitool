@@ -155,32 +155,46 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   };
 
   const searchGiphy = async (q: string, nextOffset: number, append: boolean) => {
-    if (!giphyKey.trim()) {
-      throw new Error(
-        L(
-          'Giphy 검색을 사용하려면 상단에서 무료 Giphy API 키를 입력해 주세요.',
-          'Please enter your free Giphy API key above to search Giphy.'
-        )
-      );
-    }
     const cleanQ = normalizeQuery(q);
-    const params = new URLSearchParams({
-      api_key: giphyKey.trim(),
-      q: cleanQ,
-      limit: '16',
-      offset: String(nextOffset),
-      rating: 'g',
-      lang: lang === 'en' ? 'en' : 'ko',
-    });
+    let data: any;
 
-    const res = await fetch(`https://api.giphy.com/v1/gifs/search?${params.toString()}`);
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        throw new Error(L('Giphy API 키가 올바르지 않습니다.', 'Invalid Giphy API key.'));
+    if (giphyKey.trim()) {
+      const params = new URLSearchParams({
+        api_key: giphyKey.trim(),
+        q: cleanQ,
+        limit: '16',
+        offset: String(nextOffset),
+        rating: 'g',
+        lang: lang === 'en' ? 'en' : 'ko',
+      });
+      const res = await fetch(`https://api.giphy.com/v1/gifs/search?${params.toString()}`);
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(L('Giphy API 키가 올바르지 않습니다.', 'Invalid Giphy API key.'));
+        }
+        throw new Error(`HTTP ${res.status}`);
       }
-      throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+    } else {
+      // Use server-side Worker proxy so users don't need an API key
+      const params = new URLSearchParams({
+        source: 'giphy',
+        q: cleanQ,
+        offset: String(nextOffset),
+      });
+      const res = await fetch(`/api/gif-search?${params.toString()}`);
+      if (res.status === 503 || res.status === 404) {
+        throw new Error(
+          L(
+            '서버에 GIPHY_API_KEY가 아직 등록되지 않았습니다. (관리자 Cloudflare 설정 또는 상단 API 키 입력 필요)',
+            'GIPHY_API_KEY is not configured on the server yet. (Add it in Cloudflare Settings or enter a personal key above.)'
+          )
+        );
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
     }
-    const data = await res.json();
+
     const list = Array.isArray(data?.data) ? data.data : [];
     const items: GifItem[] = list.map((g: any) => {
       const orig = g.images?.original || {};
@@ -206,35 +220,52 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   };
 
   const searchTenor = async (q: string, nextPos: string, append: boolean) => {
-    if (!tenorKey.trim()) {
-      throw new Error(
-        L(
-          'Tenor GIF 검색을 사용하려면 상단에서 무료 Tenor v2 API 키를 입력해 주세요.',
-          'Please enter your free Tenor v2 API key above to search Tenor.'
-        )
-      );
-    }
     const cleanQ = q.trim() || 'cat';
-    const params = new URLSearchParams({
-      key: tenorKey.trim(),
-      client_key: 'alldesk',
-      q: cleanQ,
-      limit: '16',
-      media_filter: 'gif,tinygif',
-      locale: lang === 'en' ? 'en_US' : 'ko_KR',
-    });
-    if (nextPos) {
-      params.set('pos', nextPos);
+    let data: any;
+
+    if (tenorKey.trim()) {
+      const params = new URLSearchParams({
+        key: tenorKey.trim(),
+        client_key: 'alldesk',
+        q: cleanQ,
+        limit: '16',
+        media_filter: 'gif,tinygif',
+        locale: lang === 'en' ? 'en_US' : 'ko_KR',
+      });
+      if (nextPos) {
+        params.set('pos', nextPos);
+      }
+
+      const res = await fetch(`https://tenor.googleapis.com/v2/search?${params.toString()}`);
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          throw new Error(L('Tenor API 키가 올바르지 않거나 만료되었습니다.', 'Invalid or unauthorized Tenor API key.'));
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      data = await res.json();
+    } else {
+      // Use server-side Worker proxy so anyone can search Tenor without entering a key
+      const params = new URLSearchParams({
+        source: 'tenor',
+        q: cleanQ,
+        locale: lang === 'en' ? 'en_US' : 'ko_KR',
+      });
+      if (nextPos) params.set('pos', nextPos);
+
+      const res = await fetch(`/api/gif-search?${params.toString()}`);
+      if (res.status === 503 || res.status === 404) {
+        throw new Error(
+          L(
+            '서버에 TENOR_API_KEY가 아직 등록되지 않았습니다. (관리자 Cloudflare 설정 또는 상단 API 키 입력 필요)',
+            'TENOR_API_KEY is not configured on the server yet. (Add it in Cloudflare Settings or enter a personal key above.)'
+          )
+        );
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
     }
 
-    const res = await fetch(`https://tenor.googleapis.com/v2/search?${params.toString()}`);
-    if (!res.ok) {
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
-        throw new Error(L('Tenor API 키가 올바르지 않거나 만료되었습니다.', 'Invalid or unauthorized Tenor API key.'));
-      }
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const data = await res.json();
     const list = Array.isArray(data?.results) ? data.results : [];
     const items: GifItem[] = list
       .map((t: any) => {
@@ -351,10 +382,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSource('tenor');
-                if (!tenorKey.trim()) setShowKeyInput(true);
-              }}
+              onClick={() => setSource('tenor')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
                 source === 'tenor'
                   ? 'bg-blue-600 text-white border-transparent shadow-xs'
@@ -365,10 +393,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSource('giphy');
-                if (!giphyKey.trim()) setShowKeyInput(true);
-              }}
+              onClick={() => setSource('giphy')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
                 source === 'giphy'
                   ? 'bg-violet-600 text-white border-transparent shadow-xs'
