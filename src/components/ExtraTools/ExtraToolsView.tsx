@@ -34,6 +34,10 @@ import { RandomNameGeneratorPanel } from './RandomNameGeneratorPanel';
 
 type ToolCategory = 'qr' | 'password' | 'text' | 'calc' | 'notes' | 'names';
 
+interface ExtraToolsViewProps {
+  initialSubTab?: string;
+}
+
 interface SavedPassword {
   id: string;
   password: string;
@@ -42,11 +46,21 @@ interface SavedPassword {
   strength: string;
 }
 
-export const ExtraToolsView: React.FC = () => {
+export const ExtraToolsView: React.FC<ExtraToolsViewProps> = ({ initialSubTab }) => {
   const { lang } = useLanguage();
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
 
-  const [activeTool, setActiveTool] = useState<ToolCategory>('qr');
+  const [activeTool, setActiveTool] = useState<ToolCategory>(() => {
+    const valid: ToolCategory[] = ['qr', 'password', 'text', 'calc', 'notes', 'names'];
+    return valid.includes(initialSubTab as ToolCategory) ? (initialSubTab as ToolCategory) : 'qr';
+  });
+
+  useEffect(() => {
+    const valid: ToolCategory[] = ['qr', 'password', 'text', 'calc', 'notes', 'names'];
+    if (initialSubTab && valid.includes(initialSubTab as ToolCategory)) {
+      setActiveTool(initialSubTab as ToolCategory);
+    }
+  }, [initialSubTab]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const handleCopy = async (key: string, text: string) => {

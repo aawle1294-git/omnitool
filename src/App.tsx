@@ -32,12 +32,26 @@ export const App: React.FC = () => {
     return 'home';
   });
 
+  const [activeSubTab, setActiveSubTab] = useState<string | undefined>(undefined);
+
   const setActiveTab = useCallback((tab: ActiveTab) => {
     setActiveTabState(tab);
+    setActiveSubTab(undefined);
     if (typeof window !== 'undefined') {
       const targetPath = tabToPath[tab] || '/';
       if (window.location.pathname !== targetPath) {
         window.history.pushState({ tab }, '', targetPath);
+      }
+    }
+  }, []);
+
+  const navigateToTool = useCallback((tab: ActiveTab, subTab?: string) => {
+    setActiveTabState(tab);
+    setActiveSubTab(subTab);
+    if (typeof window !== 'undefined') {
+      const targetPath = tabToPath[tab] || '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ tab, subTab }, '', targetPath);
       }
     }
   }, []);
@@ -129,7 +143,9 @@ export const App: React.FC = () => {
       {/* Notion Sidebar */}
       <NotionSidebar
         activeTab={activeTab}
+        activeSubTab={activeSubTab}
         setActiveTab={setActiveTab}
+        onSelectTool={navigateToTool}
         isOpen={sidebarOpen}
         setIsOpen={setSidebarOpen}
         darkMode={darkMode}
@@ -158,6 +174,7 @@ export const App: React.FC = () => {
           {activeTab === 'home' && (
             <HomeView
               setActiveTab={setActiveTab}
+              onSelectTool={navigateToTool}
               selectedApps={selectedApps}
               setSelectedApps={setSelectedApps}
               onOpenWizard={handleOpenWizard}
@@ -175,14 +192,14 @@ export const App: React.FC = () => {
           {activeTab === 'compressor' && <CompressorView />}
           {activeTab === 'converter' && <ConverterView />}
           {activeTab === 'media' && <MediaConverterView />}
-          {activeTab === 'fun' && <FunToolsView />}
+          {activeTab === 'fun' && <FunToolsView initialSubTab={activeSubTab} />}
           {activeTab === 'installer' && (
             <AppInstallerView
               selectedApps={selectedApps}
               setSelectedApps={setSelectedApps}
             />
           )}
-          {activeTab === 'tools' && <ExtraToolsView />}
+          {activeTab === 'tools' && <ExtraToolsView initialSubTab={activeSubTab} />}
           {activeTab === 'privacy' && <PrivacyPolicyView setActiveTab={setActiveTab} />}
           {activeTab === 'terms' && <TermsView setActiveTab={setActiveTab} />}
           {activeTab === 'about' && <AboutView setActiveTab={setActiveTab} />}

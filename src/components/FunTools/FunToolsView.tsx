@@ -46,11 +46,23 @@ const FRAME_OFFSETS = [
   { x: -4, y: 0, w: 0, h: 0 },
 ];
 
-export const FunToolsView: React.FC = () => {
+interface FunToolsViewProps {
+  initialSubTab?: string;
+}
+
+export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => {
   const { lang } = useLanguage();
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
 
-  const [funTab, setFunTab] = useState<'petpet' | 'gif-search'>('petpet');
+  const [funTab, setFunTab] = useState<'petpet' | 'gif-search'>(
+    initialSubTab === 'gif-search' ? 'gif-search' : 'petpet'
+  );
+
+  useEffect(() => {
+    if (initialSubTab === 'gif-search' || initialSubTab === 'petpet') {
+      setFunTab(initialSubTab);
+    }
+  }, [initialSubTab]);
 
   // Hand Sprite Image
   const handRef = useRef<HTMLImageElement | null>(null);

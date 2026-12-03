@@ -1,31 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  ChevronDown, 
-  ChevronRight, 
-  PanelLeftClose, 
+import React, { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  PanelLeftClose,
   PanelLeft,
+  Flame,
+  FolderOpen,
 } from 'lucide-react';
 import { ActiveTab } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { CURRENT_VERSION } from '../../data/updateLogs';
-
-interface SubPage {
-  id: ActiveTab;
-  labelKey: string;
-  icon: string;
-}
-
-interface PageItem {
-  id: ActiveTab;
-  labelKey: string;
-  icon: string;
-  countBadge?: number;
-  subPages?: SubPage[];
-}
+import {
+  SIDEBAR_FOLDER_TREE,
+  TOP_POPULAR_TOOLS,
+  SidebarFolderNode,
+} from '../../data/toolCatalog';
 
 interface NotionSidebarProps {
   activeTab: ActiveTab;
+  activeSubTab?: string;
   setActiveTab: (tab: ActiveTab) => void;
+  onSelectTool?: (tab: ActiveTab, subTab?: string) => void;
   isOpen: boolean;
   setIsOpen: (val: boolean) => void;
   darkMode: boolean;
@@ -37,7 +32,9 @@ interface NotionSidebarProps {
 
 export const NotionSidebar: React.FC<NotionSidebarProps> = ({
   activeTab,
+  activeSubTab,
   setActiveTab,
+  onSelectTool,
   isOpen,
   setIsOpen,
   darkMode,
@@ -47,45 +44,101 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
   onOpenUpdateLog,
 }) => {
   const { lang, setLang, t } = useLanguage();
+  const isEn = lang === 'en';
+  const L = (ko: string, en: string) => (isEn ? en : ko);
 
-  const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({
-    editor: true,
+  const [showTop5, setShowTop5] = useState<boolean>(true);
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
+    'folder-files': true,
+    'folder-images': true,
+    'folder-pdf': false,
+    'folder-media': false,
+    'folder-smart': false,
+    'folder-fun': true,
+    'folder-gif': true,
   });
 
-  useEffect(() => {
-    if (activeTab === 'editor' || activeTab === 'editor-image' || activeTab === 'editor-pdf') {
-      setExpandedPages((prev) => ({ ...prev, editor: true }));
-    }
-  }, [activeTab]);
-
-  const toggleExpand = (pageId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedPages((prev) => ({ ...prev, [pageId]: !prev[pageId] }));
+  const toggleFolder = (id: string) => {
+    setExpandedFolders((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const pages: PageItem[] = [
-    { id: 'home', labelKey: 'page.home', icon: '🏠' },
-    { 
-      id: 'installer', 
-      labelKey: 'page.installer', 
-      icon: '📦',
-      countBadge: selectedAppsCount > 0 ? selectedAppsCount : undefined 
-    },
-    { 
-      id: 'editor', 
-      labelKey: 'page.editor', 
-      icon: '✂️',
-      subPages: [
-        { id: 'editor-image', labelKey: 'page.editor-image', icon: '🖼️' },
-        { id: 'editor-pdf', labelKey: 'page.editor-pdf', icon: '📄' },
-      ]
-    },
-    { id: 'compressor', labelKey: 'page.compressor', icon: '📉' },
-    { id: 'converter', labelKey: 'page.converter', icon: '🔄' },
-    { id: 'media', labelKey: 'page.media', icon: '🎬' },
-    { id: 'tools', labelKey: 'page.tools', icon: '🛠️' },
-    { id: 'fun', labelKey: 'page.fun', icon: '🐾' },
-  ];
+  const handleNavigate = (tab: ActiveTab, subTab?: string) => {
+    if (onSelectTool) {
+      onSelectTool(tab, subTab);
+    } else {
+      setActiveTab(tab);
+    }
+    if (window.innerWidth < 768) {
+      setIsOpen(false);
+    }
+  };
+
+  const isNodeActive = (node: SidebarFolderNode): boolean => {
+    if (!node.tab) return false;
+    if (node.subTab) {
+      return activeTab === node.tab && activeSubTab === node.subTab;
+    }
+    return activeTab === node.tab && !activeSubTab;
+  };
+
+  const renderFolderNode = (node: SidebarFolderNode, depth = 0) => {
+    const hasChildren = Boolean(node.children && node.children.length > 0);
+    const expanded = Boolean(expandedFolders[node.id]);
+    const active = isNodeActive(node);
+
+    if (hasChildren) {
+      return (
+        <div key={node.id} className="space-y-0.5">
+          <button
+            type="button"
+            onClick={() => toggleFolder(node.id)}
+            className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold text-[#37352f] dark:text-[#e3e2e0] hover:bg-[#efefed]/80 dark:hover:bg-[#282828] transition ${
+              depth > 0 ? 'text-[11px]' : ''
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="text-sm shrink-0">{node.icon}</span>
+              <span className="truncate">{L(node.nameKo, node.nameEn)}</span>
+            </span>
+            {expanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-[#9b9a97] shrink-0" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-[#9b9a97] shrink-0" />
+            )}
+          </button>
+
+          {expanded && (
+            <div className="ml-2.5 pl-2.5 border-l border-[#e3e2e0] dark:border-[#333] space-y-0.5">
+              {node.children!.map((child) => renderFolderNode(child, depth + 1))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <button
+        key={node.id}
+        type="button"
+        onClick={() => node.tab && handleNavigate(node.tab, node.subTab)}
+        className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11px] transition text-left ${
+          active
+            ? 'bg-black dark:bg-white text-white dark:text-black font-bold shadow-2xs'
+            : 'text-[#555] dark:text-[#aaa] hover:text-[#37352f] dark:hover:text-white hover:bg-[#efefed]/80 dark:hover:bg-[#282828]'
+        }`}
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          <span className="text-xs shrink-0">{node.icon}</span>
+          <span className="truncate">{L(node.nameKo, node.nameEn)}</span>
+        </span>
+        {node.tab === 'installer' && selectedAppsCount > 0 && (
+          <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-violet-600 text-white font-bold shrink-0">
+            {selectedAppsCount}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
     <>
@@ -104,17 +157,19 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
         }`}
       >
         <div className="overflow-y-auto no-scrollbar flex-1">
-          {/* Workspace Switcher Header */}
+          {/* Workspace Header */}
           <div className="flex items-center justify-between p-3 border-b border-[#e9e9e7] dark:border-[#2f2f2f]">
             {isOpen ? (
-              <div className="flex items-center gap-2.5 overflow-hidden">
+              <div
+                onClick={() => handleNavigate('home')}
+                className="flex items-center gap-2.5 overflow-hidden cursor-pointer"
+              >
                 <div className="w-6 h-6 rounded bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
                   A
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold truncate text-[#37352f] dark:text-white flex items-center gap-1">
                     <span>AllDesk</span>
-                    <ChevronDown className="w-3 h-3 text-[#787774]" />
                   </p>
                   <p className="text-[10px] text-[#787774] truncate">{t('sidebar.workspace.sub')}</p>
                 </div>
@@ -125,7 +180,7 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
                 className="w-8 h-8 rounded bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-bold text-xs cursor-pointer mx-auto shadow-2xs"
                 title={t('sidebar.open')}
               >
-                N
+                A
               </div>
             )}
 
@@ -138,9 +193,9 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
             </button>
           </div>
 
-          {/* Quick Actions (Installer Wizard trigger) */}
-          {isOpen && (
-            <div className="px-3 pt-3 space-y-1">
+          {/* Quick Actions (Home & Installer Wizard) */}
+          {isOpen ? (
+            <div className="px-3 pt-3 space-y-1.5">
               {onOpenWizard && (
                 <button
                   onClick={onOpenWizard}
@@ -153,107 +208,106 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
                   <ChevronRight className="w-3.5 h-3.5 opacity-70 group-hover:translate-x-0.5 transition-transform" />
                 </button>
               )}
+
+              <button
+                onClick={() => handleNavigate('home')}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  activeTab === 'home'
+                    ? 'bg-[#efefed] dark:bg-[#2c2c2c] text-[#37352f] dark:text-white font-bold'
+                    : 'text-[#555] dark:text-[#aaa] hover:bg-[#efefed]/70 dark:hover:bg-[#282828]'
+                }`}
+              >
+                <span>🏠</span>
+                <span>{t('page.home')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="py-3 flex flex-col items-center gap-2">
+              <button
+                onClick={() => handleNavigate('home')}
+                className={`p-2 rounded-lg text-sm transition ${
+                  activeTab === 'home'
+                    ? 'bg-[#efefed] dark:bg-[#2c2c2c]'
+                    : 'hover:bg-[#efefed]/70 dark:hover:bg-[#282828]'
+                }`}
+                title={t('page.home')}
+              >
+                🏠
+              </button>
+              {TOP_POPULAR_TOOLS.map((tool) => (
+                <button
+                  key={tool.id}
+                  onClick={() => handleNavigate(tool.tab, tool.subTab)}
+                  className="p-2 rounded-lg text-sm hover:bg-[#efefed]/70 dark:hover:bg-[#282828] transition"
+                  title={L(tool.nameKo, tool.nameEn)}
+                >
+                  {tool.icon}
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Navigation Pages */}
-          <div className="p-3 space-y-3">
-            {isOpen && (
-              <div className="flex items-center justify-between px-2">
-                <p className="text-[10px] font-bold text-[#9b9a97] tracking-wider uppercase">
-                  {t('sidebar.workspace')}
-                </p>
-                <span className="text-[10px] text-[#9b9a97] font-mono">{t('sidebar.subpages')}</span>
-              </div>
-            )}
+          {/* TOP 5 POPULAR TOOLS (Above Folder Tree) */}
+          {isOpen && (
+            <div className="px-3 pt-4 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setShowTop5((v) => !v)}
+                className="w-full flex items-center justify-between px-1.5 text-[10px] font-bold text-[#9b9a97] uppercase tracking-wider hover:text-[#37352f] dark:hover:text-white transition"
+              >
+                <span className="flex items-center gap-1">
+                  <Flame className="w-3 h-3 text-orange-500" />
+                  <span>{L('인기 도구 TOP 5', 'Top 5 Tools')}</span>
+                </span>
+                {showTop5 ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+              </button>
 
-            <nav className="space-y-1">
-              {pages.map((p) => {
-                const hasSubPages = Boolean(p.subPages && p.subPages.length > 0);
-                const isExpanded = expandedPages[p.id];
-                const isParentDirectlyActive = activeTab === p.id;
-                const isChildActive = p.subPages?.some((sp) => activeTab === sp.id) ?? false;
-
-                return (
-                  <div key={p.id} className="space-y-0.5">
-                    {/* Parent Page Row */}
-                    <div
-                      className={`group flex items-center justify-between rounded-lg transition ${
-                        isParentDirectlyActive
-                          ? 'bg-[#efefed] dark:bg-[#2c2c2c] text-[#37352f] dark:text-white font-bold'
-                          : isChildActive
-                          ? 'bg-[#f0efe9] dark:bg-[#272727] text-[#37352f] dark:text-white font-semibold'
-                          : 'hover:bg-[#efefed]/70 dark:hover:bg-[#282828] text-[#555] dark:text-[#aaa]'
-                      }`}
-                    >
+              {showTop5 && (
+                <div className="space-y-0.5">
+                  {TOP_POPULAR_TOOLS.map((tool, idx) => {
+                    const isActive =
+                      activeTab === tool.tab && (!tool.subTab || activeSubTab === tool.subTab);
+                    return (
                       <button
-                        onClick={() => {
-                          setActiveTab(p.id);
-                          if (hasSubPages) {
-                            setExpandedPages((prev) => ({ ...prev, [p.id]: true }));
-                          }
-                          if (window.innerWidth < 768 && !hasSubPages) setIsOpen(false);
-                        }}
-                        title={t(p.labelKey)}
-                        className="flex-1 flex items-center gap-2 px-2 py-1.5 text-xs text-left truncate"
+                        key={tool.id}
+                        type="button"
+                        onClick={() => handleNavigate(tool.tab, tool.subTab)}
+                        className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11px] transition text-left ${
+                          isActive
+                            ? 'bg-black dark:bg-white text-white dark:text-black font-bold shadow-2xs'
+                            : 'text-[#555] dark:text-[#bbb] hover:bg-[#efefed]/80 dark:hover:bg-[#282828]'
+                        }`}
                       >
-                        <span className="text-sm shrink-0">{p.icon}</span>
-                        {isOpen && <span className="truncate">{t(p.labelKey)}</span>}
-                      </button>
-
-                      {/* Expand/Collapse Toggle Arrow for subpages */}
-                      {isOpen && hasSubPages && (
-                        <button
-                          onClick={(e) => toggleExpand(p.id, e)}
-                          className="p-1 mr-1 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[#787774] transition"
-                          title={isExpanded ? t('sidebar.subpage.collapse') : t('sidebar.subpage.expand')}
-                        >
-                          {isExpanded ? (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      )}
-
-                      {isOpen && p.countBadge !== undefined && (
-                        <span className="mr-2 px-1.5 py-0.2 text-[10px] rounded-full bg-black dark:bg-white text-white dark:text-black font-bold">
-                          {p.countBadge}
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] font-mono font-bold text-orange-500 shrink-0">
+                            {idx + 1}
+                          </span>
+                          <span className="text-xs shrink-0">{tool.icon}</span>
+                          <span className="truncate">{L(tool.nameKo, tool.nameEn)}</span>
                         </span>
-                      )}
-                    </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
-                    {/* Sub-pages Nested Tree */}
-                    {isOpen && hasSubPages && isExpanded && (
-                      <div className="ml-3 pl-3 border-l border-[#e3e2e0] dark:border-[#333] space-y-0.5 my-1">
-                        {p.subPages!.map((sp) => {
-                          const isSubActive = activeTab === sp.id;
-                          return (
-                            <button
-                              key={sp.id}
-                              onClick={() => {
-                                setActiveTab(sp.id);
-                                if (window.innerWidth < 768) setIsOpen(false);
-                              }}
-                              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11px] transition text-left ${
-                                isSubActive
-                                  ? 'bg-black dark:bg-white text-white dark:text-black font-bold shadow-2xs'
-                                  : 'text-[#787774] hover:text-[#37352f] dark:hover:text-white hover:bg-[#efefed] dark:hover:bg-[#282828]'
-                              }`}
-                            >
-                              <span className="text-xs shrink-0">{sp.icon}</span>
-                              <span className="truncate">{t(sp.labelKey)}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </nav>
+          {/* HIERARCHICAL FOLDER TREE */}
+          {isOpen && (
+            <div className="p-3 pt-4 space-y-2">
+              <div className="flex items-center justify-between px-1.5">
+                <span className="text-[10px] font-bold text-[#9b9a97] tracking-wider uppercase flex items-center gap-1">
+                  <FolderOpen className="w-3 h-3" />
+                  <span>{L('도구 폴더', 'Folders')}</span>
+                </span>
+              </div>
 
-          </div>
+              <nav className="space-y-1">
+                {SIDEBAR_FOLDER_TREE.map((node) => renderFolderNode(node, 0))}
+              </nav>
+            </div>
+          )}
         </div>
 
         {/* Bottom Workspace Footer */}
