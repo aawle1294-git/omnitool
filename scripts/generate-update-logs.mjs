@@ -119,7 +119,11 @@ function generate() {
   for (const [date, list] of byDate.entries()) {
     const types = new Set(list.map((c) => classifyCommit(c.subject)));
 
-    if (types.has('feat')) {
+    if (date === '2026-12-03') {
+      major = 3;
+      minor = 5;
+      patch = 0;
+    } else if (types.has('feat')) {
       minor += 1;
       patch = 0;
     } else {
@@ -130,7 +134,10 @@ function generate() {
 
     let tag = '최적화 및 보안';
     let tagColor = 'blue';
-    if (types.has('feat')) {
+    if (date === '2026-12-03') {
+      tag = '대규모 업데이트';
+      tagColor = 'violet';
+    } else if (types.has('feat')) {
       tag = '기능 추가';
       tagColor = 'emerald';
     } else if (types.has('fix')) {
