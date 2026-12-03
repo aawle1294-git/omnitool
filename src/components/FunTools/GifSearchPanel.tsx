@@ -14,7 +14,7 @@ export interface GifItem {
   width: number;
   height: number;
   sizeBytes?: number;
-  source: 'wikimedia' | 'tenor' | 'giphy';
+  source: 'wikimedia' | 'klipy' | 'giphy';
   sourcePage?: string;
 }
 
@@ -22,7 +22,7 @@ interface GifSearchPanelProps {
   onSendToPetPet?: (gifUrl: string) => void;
 }
 
-type SearchSource = 'wikimedia' | 'tenor' | 'giphy';
+type SearchSource = 'wikimedia' | 'klipy' | 'giphy';
 
 const KO_TO_EN_MAP: Record<string, string> = {
   '고양이': 'cat',
@@ -85,9 +85,9 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
 
   const [source, setSource] = useState<SearchSource>('wikimedia');
-  const [tenorKey, setTenorKey] = useState<string>(() => {
+  const [klipyKey, setKlipyKey] = useState<string>(() => {
     try {
-      return localStorage.getItem('alldesk_tenor_key') || '';
+      return localStorage.getItem('alldesk_klipy_key') || '';
     } catch {
       return '';
     }
@@ -106,7 +106,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState<number>(0);
-  const [tenorPos, setTenorPos] = useState<string>('');
+  const [klipyPos, setKlipyPos] = useState<string>('');
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -219,13 +219,13 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
     setResults((prev) => (append ? [...prev, ...items] : items));
   };
 
-  const searchTenor = async (q: string, nextPos: string, append: boolean) => {
+  const searchKlipy = async (q: string, nextPos: string, append: boolean) => {
     const cleanQ = q.trim() || 'cat';
     let data: any;
 
-    if (tenorKey.trim()) {
+    if (klipyKey.trim()) {
       const params = new URLSearchParams({
-        key: tenorKey.trim(),
+        key: klipyKey.trim(),
         client_key: 'alldesk',
         q: cleanQ,
         limit: '16',
@@ -236,18 +236,18 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
         params.set('pos', nextPos);
       }
 
-      const res = await fetch(`https://tenor.googleapis.com/v2/search?${params.toString()}`);
+      const res = await fetch(`https://api.klipy.com/v2/search?${params.toString()}`);
       if (!res.ok) {
         if (res.status === 400 || res.status === 401 || res.status === 403) {
-          throw new Error(L('Tenor API 키가 올바르지 않거나 만료되었습니다.', 'Invalid or unauthorized Tenor API key.'));
+          throw new Error(L('KLIPY API 키가 올바르지 않거나 만료되었습니다.', 'Invalid or unauthorized KLIPY API key.'));
         }
         throw new Error(`HTTP ${res.status}`);
       }
       data = await res.json();
     } else {
-      // Use server-side Worker proxy so anyone can search Tenor without entering a key
+      // Use server-side Worker proxy so anyone can search KLIPY without entering a key
       const params = new URLSearchParams({
-        source: 'tenor',
+        source: 'klipy',
         q: cleanQ,
         locale: lang === 'en' ? 'en_US' : 'ko_KR',
       });
@@ -257,8 +257,8 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
       if (res.status === 503 || res.status === 404) {
         throw new Error(
           L(
-            '서버에 TENOR_API_KEY가 아직 등록되지 않았습니다. (관리자 Cloudflare 설정 또는 상단 API 키 입력 필요)',
-            'TENOR_API_KEY is not configured on the server yet. (Add it in Cloudflare Settings or enter a personal key above.)'
+            '서버에 KLIPY_API_KEY가 아직 등록되지 않았습니다. (Cloudflare Secret 등록 또는 상단 API 키 입력 필요)',
+            'KLIPY_API_KEY is not configured on the server yet. (Add it in Cloudflare Secrets or enter a personal key above.)'
           )
         );
       }
@@ -268,26 +268,26 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
 
     const list = Array.isArray(data?.results) ? data.results : [];
     const items: GifItem[] = list
-      .map((t: any) => {
-        const gif = t.media_formats?.gif || {};
-        const tiny = t.media_formats?.tinygif || gif;
+      .map((item: any) => {
+        const gif = item.media_formats?.gif || {};
+        const tiny = item.media_formats?.tinygif || gif;
         const dims = Array.isArray(gif.dims) ? gif.dims : [0, 0];
         return {
-          id: `tn-${t.id}`,
-          title: t.content_description || t.title || 'Tenor GIF',
+          id: `kl-${item.id}`,
+          title: item.content_description || item.title || 'KLIPY GIF',
           url: gif.url || tiny.url,
           previewUrl: tiny.url || gif.url,
           width: Number(dims[0] || 0),
           height: Number(dims[1] || 0),
           sizeBytes: Number(gif.size || 0) || undefined,
-          source: 'tenor' as const,
-          sourcePage: t.itemurl,
+          source: 'klipy' as const,
+          sourcePage: item.itemurl,
         };
       })
       .filter((item: GifItem) => Boolean(item.url));
 
     const nextCursor = typeof data?.next === 'string' ? data.next : '';
-    setTenorPos(nextCursor);
+    setKlipyPos(nextCursor);
     setHasMore(Boolean(nextCursor) && items.length > 0);
     setResults((prev) => (append ? [...prev, ...items] : items));
   };
@@ -297,8 +297,8 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
       setLoading(true);
       setError(null);
       try {
-        if (targetSource === 'tenor') {
-          await searchTenor(searchTerm, append ? tenorPos : '', append);
+        if (targetSource === 'klipy') {
+          await searchKlipy(searchTerm, append ? klipyPos : '', append);
         } else if (targetSource === 'giphy') {
           await searchGiphy(searchTerm, nextOffset, append);
         } else {
@@ -311,7 +311,7 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
         setLoading(false);
       }
     },
-    [source, tenorKey, tenorPos, giphyKey, lang]
+    [source, klipyKey, klipyPos, giphyKey, lang]
   );
 
   useEffect(() => {
@@ -323,10 +323,10 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
     runSearch(query, 0, false);
   };
 
-  const handleSaveTenorKey = (val: string) => {
-    setTenorKey(val);
+  const handleSaveKlipyKey = (val: string) => {
+    setKlipyKey(val);
     try {
-      localStorage.setItem('alldesk_tenor_key', val);
+      localStorage.setItem('alldesk_klipy_key', val);
     } catch {}
   };
 
@@ -382,14 +382,14 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
             </button>
             <button
               type="button"
-              onClick={() => setSource('tenor')}
+              onClick={() => setSource('klipy')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
-                source === 'tenor'
+                source === 'klipy'
                   ? 'bg-blue-600 text-white border-transparent shadow-xs'
                   : 'bg-[#f7f6f3] dark:bg-[#282828] text-[#787774] border-[#e9e9e7] dark:border-[#333] hover:text-black dark:hover:text-white'
               }`}
             >
-              🎬 Tenor GIF
+              🎬 KLIPY GIF
             </button>
             <button
               type="button"
@@ -410,41 +410,41 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
             className="flex items-center gap-1.5 text-[11px] font-semibold text-[#787774] hover:text-[#37352f] dark:hover:text-white transition"
           >
             <Key className="w-3.5 h-3.5" />
-            <span>{L('Tenor / Giphy API 키 설정', 'API Key Settings')}</span>
+            <span>{L('KLIPY / Giphy API 키 설정', 'API Key Settings')}</span>
           </button>
         </div>
 
-        {/* Optional Tenor & Giphy API Key Bar */}
+        {/* Optional KLIPY & Giphy API Key Bar */}
         {showKeyInput && (
           <div className="p-3.5 rounded-xl bg-[#f7f6f3] dark:bg-[#252525] border border-[#e9e9e7] dark:border-[#333] space-y-3 text-xs">
-            {/* Tenor Key */}
+            {/* KLIPY Key */}
             <div className="space-y-1.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="font-semibold text-[#37352f] dark:text-white">
-                  {L('Tenor v2 API Key (브라우저에만 저장됨)', 'Tenor v2 API Key (Saved locally)')}
+                  {L('KLIPY API Key (선택 · 미입력 시 서버 기본 키 사용)', 'KLIPY API Key (Optional)')}
                 </span>
                 <a
-                  href="https://developers.google.com/tenor/guides/quickstart"
+                  href="https://partner.klipy.com"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
                 >
-                  <span>{L('Google Tenor 무료 키 발급', 'Get free Tenor key')}</span>
+                  <span>{L('KLIPY 파트너 키 발급', 'Get KLIPY key')}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
               <div className="flex gap-2">
                 <input
                   type="password"
-                  value={tenorKey}
-                  onChange={(e) => handleSaveTenorKey(e.target.value)}
-                  placeholder={L('Tenor v2 API 키를 붙여넣으세요...', 'Paste your Tenor v2 API key...')}
+                  value={klipyKey}
+                  onChange={(e) => handleSaveKlipyKey(e.target.value)}
+                  placeholder={L('개인 KLIPY API 키를 입력하거나 비워두세요...', 'Optional KLIPY API key...')}
                   className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#191919] border border-[#e9e9e7] dark:border-[#3a3a3a] text-xs outline-none focus:border-blue-500"
                 />
-                {source === 'tenor' && (
+                {source === 'klipy' && (
                   <button
                     type="button"
-                    onClick={() => runSearch(query, 0, false, 'tenor')}
+                    onClick={() => runSearch(query, 0, false, 'klipy')}
                     className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition"
                   >
                     {L('적용', 'Apply')}
