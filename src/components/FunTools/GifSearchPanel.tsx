@@ -183,11 +183,12 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
         offset: String(nextOffset),
       });
       const res = await fetch(`/api/gif-search?${params.toString()}`);
-      if (res.status === 503 || res.status === 404) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.status === 503 || res.status === 404 || !contentType.includes('application/json')) {
         throw new Error(
           L(
-            '서버에 GIPHY_API_KEY가 아직 등록되지 않았습니다. (관리자 Cloudflare 설정 또는 상단 API 키 입력 필요)',
-            'GIPHY_API_KEY is not configured on the server yet. (Add it in Cloudflare Settings or enter a personal key above.)'
+            '서버에 GIPHY_API_KEY가 아직 등록되지 않았습니다. (Cloudflare Pages 설정 또는 상단 API 키 입력 필요)',
+            'GIPHY_API_KEY is not configured on the server yet. (Add it in Cloudflare Pages Settings or enter a personal key above.)'
           )
         );
       }
@@ -254,11 +255,12 @@ export const GifSearchPanel: React.FC<GifSearchPanelProps> = ({ onSendToPetPet }
       if (nextPos) params.set('pos', nextPos);
 
       const res = await fetch(`/api/gif-search?${params.toString()}`);
-      if (res.status === 503 || res.status === 404) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.status === 503 || res.status === 404 || !contentType.includes('application/json')) {
         throw new Error(
           L(
-            '서버에 KLIPY_API_KEY가 아직 등록되지 않았습니다. (Cloudflare Secret 등록 또는 상단 API 키 입력 필요)',
-            'KLIPY_API_KEY is not configured on the server yet. (Add it in Cloudflare Secrets or enter a personal key above.)'
+            '서버에 KLIPY_API_KEY가 아직 등록되지 않았습니다. (Cloudflare Pages 설정 또는 상단 API 키 입력 필요)',
+            'KLIPY_API_KEY is not configured on the server yet. (Add it in Cloudflare Pages Settings or enter a personal key above.)'
           )
         );
       }
