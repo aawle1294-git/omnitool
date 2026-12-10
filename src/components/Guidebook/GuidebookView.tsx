@@ -150,26 +150,26 @@ export const GuidebookView: React.FC = () => {
 
   const categories: { id: BookCategory; label: string }[] = [
     { id: 'all', label: L('전체 서재', 'All Books') },
-    { id: 'windows', label: L('🪟 윈도우', '🪟 Windows') },
-    { id: 'browser', label: L('🌐 브라우저', '🌐 Browser') },
-    { id: 'office', label: L('📑 문서·엑셀', '📑 Office') },
-    { id: 'security', label: L('🛡️ 최적화·보안', '🛡️ PC Care') },
-    { id: 'dev', label: L('💻 개발자', '💻 Dev') },
-    { id: 'mac', label: L('🍎 맥OS', '🍎 macOS') },
+    { id: 'tips', label: L('💡 숨은 꿀팁', '💡 Pro Tips') },
+    { id: 'speed', label: L('🚀 속도·청소', '🚀 Speed & Clean') },
+    { id: 'security', label: L('🛡️ 보안·예방', '🛡️ Security') },
+    { id: 'browser', label: L('🌐 웹 활용', '🌐 Web Tips') },
+    { id: 'files', label: L('📁 파일·문서', '📁 Files') },
+    { id: 'shortcuts', label: L('⌨️ 단축키 총정리', '⌨️ Shortcuts') },
   ];
 
   return (
     <div className="space-y-6 pb-20">
       <NotionPageHeader
         icon="📚"
-        title={L('AllDesk 가이드북 서재', 'AllDesk Guidebook Library')}
+        title={L('AllDesk 컴퓨터 팁 가이드북', 'AllDesk PC Tips & Guidebooks')}
         description={L(
-          '윈도우, 브라우저, 오피스, PC 최적화, 개발, 맥OS까지 핵심 단축키와 실무 팁을 책 형태로 펼쳐보고 파일로 소장하세요.',
-          'Browse and download illustrated digital guidebooks packed with essential shortcuts and computer tips.'
+          '컴퓨터 속도 관리, 보안·피싱 예방, 파일·웹 활용 꿀팁부터 윈도우 단축키 총정리까지 책 형태로 펼쳐보고 파일로 소장하세요.',
+          'Browse and download practical guidebooks covering PC speed, security, file/web tips, and consolidated Windows shortcuts.'
         )}
         tags={[
-          { label: L(`${GUIDEBOOKS.length}권의 전자 가이드북`, `${GUIDEBOOKS.length} Digital Books`) },
-          { label: L('단축키 키캡 뷰어', 'Visual Keycaps') },
+          { label: L(`${GUIDEBOOKS.length}권의 팁 가이드북`, `${GUIDEBOOKS.length} Tip Books`) },
+          { label: L('컴퓨터 실전 팁 중심', 'Practical PC Tips') },
           { label: L('HTML · MD · TXT 다운로드', 'HTML / MD / TXT Download') },
         ]}
       />
@@ -184,8 +184,8 @@ export const GuidebookView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={L(
-                '단축키나 팁 검색... (예: 캡처, Win+V, 엑셀, 시크릿, 임시파일)',
-                'Search shortcuts or tips... (e.g. screenshot, Win+V, Excel, temp)'
+                '팁이나 키워드 검색... (예: 자동 종료, 임시파일, 피싱, 백업, 단축키)',
+                'Search tips or keywords... (e.g. shutdown, temp, phishing, backup, shortcut)'
               )}
               className="w-full pl-10 pr-8 py-2 rounded-xl bg-[#f7f6f3] dark:bg-[#252525] border border-[#e9e9e7] dark:border-[#333] text-xs sm:text-sm outline-none focus:border-black dark:focus:border-white transition"
             />

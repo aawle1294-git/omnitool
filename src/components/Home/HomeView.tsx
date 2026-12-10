@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
 import {
-  Sparkles,
   ArrowRight,
   Search,
   X,
@@ -23,7 +22,6 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({
   setActiveTab,
   onSelectTool,
-  onOpenWizard,
 }) => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
@@ -90,7 +88,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     { icon: '📄', label: L('PDF 주석 · 편집', 'PDF Edit'), query: 'pdf' },
     { icon: '🔍', label: L('GIF 검색', 'GIF Search'), query: 'gif 검색' },
     { icon: '🎲', label: L('랜덤 이름', 'Random Name'), query: '랜덤 이름' },
-    { icon: '📦', label: L('프로그램 설치', 'Install Apps'), query: '설치' },
+    { icon: '📚', label: L('컴퓨터 팁 북', 'PC Tips'), query: '가이드북' },
   ];
 
   return (
@@ -248,14 +246,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <Flame className="w-3.5 h-3.5 text-orange-500" />
             <span>{L('인기 도구 TOP 5', 'Top 5 Popular Tools')}</span>
           </h2>
-          <button
-            type="button"
-            onClick={onOpenWizard}
-            className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{L('설치 마법사 빠른 실행', 'Quick Launch Installer')}</span>
-          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

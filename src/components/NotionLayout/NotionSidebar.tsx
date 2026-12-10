@@ -141,23 +141,8 @@ export const NotionSidebar: React.FC<NotionSidebarProps> = ({
             </button>
           </div>
 
-          {/* Quick Actions (Installer Wizard) */}
-          {isOpen ? (
-            <div className="px-3 pt-3">
-              {onOpenWizard && (
-                <button
-                  onClick={onOpenWizard}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-black dark:bg-white text-white dark:text-black hover:opacity-90 shadow-sm transition group"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <span>⚡</span>
-                    <span>{t('sidebar.wizard.btn')}</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 opacity-70 group-hover:translate-x-0.5 transition-transform" />
-                </button>
-              )}
-            </div>
-          ) : (
+          {/* Collapsed Quick Icons */}
+          {!isOpen && (
             <div className="py-3 flex flex-col items-center gap-2">
               {TOP_POPULAR_TOOLS.map((tool) => (
                 <button

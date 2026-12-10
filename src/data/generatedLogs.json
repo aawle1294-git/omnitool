@@ -1,9 +1,29 @@
 [
   {
+    "version": "v3.6.0",
+    "title": "단축키 및 컴퓨터 팁 책 형태 가이드북 서재(/guidebook) 추가",
+    "releaseDate": "2026-12-10",
+    "isLatest": true,
+    "tag": "기능 추가",
+    "tagColor": "emerald",
+    "summary": "2026-12-10에 반영된 1건의 자동 업데이트 내역입니다.",
+    "highlights": [
+      "단축키 및 컴퓨터 팁 책 형태 가이드북 서재(/guidebook) 추가 (8e1d27c)"
+    ],
+    "details": [
+      {
+        "category": "✨ 신규 기능",
+        "items": [
+          "단축키 및 컴퓨터 팁 책 형태 가이드북 서재(/guidebook) 추가 [8e1d27c]"
+        ]
+      }
+    ]
+  },
+  {
     "version": "v3.5.1",
     "title": "Cloudflare Pages용 /api/gif-search Pages Function 추가",
     "releaseDate": "2026-12-05",
-    "isLatest": true,
+    "isLatest": false,
     "tag": "버그 수정",
     "tagColor": "rose",
     "summary": "2026-12-05에 반영된 1건의 자동 업데이트 내역입니다.",

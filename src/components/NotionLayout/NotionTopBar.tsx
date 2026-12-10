@@ -114,16 +114,6 @@ export const NotionTopBar: React.FC<NotionTopBarProps> = ({
           </button>
         )}
 
-        {/* Quick Launch Wizard pill */}
-        <button
-          onClick={onOpenWizard}
-          className="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black dark:bg-white text-white dark:text-black font-semibold text-xs shadow-xs hover:opacity-90 transition"
-        >
-          <Zap className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{t('topbar.wizard.full')}</span>
-          <span className="sm:hidden">{t('topbar.wizard.short')}</span>
-        </button>
-
         {/* Language Toggle KO / EN */}
         <button
           onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}
