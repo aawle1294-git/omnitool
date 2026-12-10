@@ -1,9 +1,29 @@
 [
   {
+    "version": "v3.5.1",
+    "title": "Cloudflare Pages용 /api/gif-search Pages Function 추가",
+    "releaseDate": "2026-12-05",
+    "isLatest": true,
+    "tag": "버그 수정",
+    "tagColor": "rose",
+    "summary": "2026-12-05에 반영된 1건의 자동 업데이트 내역입니다.",
+    "highlights": [
+      "Cloudflare Pages용 /api/gif-search Pages Function 추가 (7545572)"
+    ],
+    "details": [
+      {
+        "category": "🛠️ 버그 수정",
+        "items": [
+          "Cloudflare Pages용 /api/gif-search Pages Function 추가 [7545572]"
+        ]
+      }
+    ]
+  },
+  {
     "version": "v3.5.0",
     "title": "메인페이지 챗지피티 스타일 검색창 및 세분화 폴더 사이드바 개편 외 5건",
     "releaseDate": "2026-12-03",
-    "isLatest": true,
+    "isLatest": false,
     "tag": "대규모 업데이트",
     "tagColor": "violet",
     "summary": "2026-12-03에 반영된 6건의 자동 업데이트 내역입니다.",

@@ -9,6 +9,7 @@ export type ActiveTab =
   | 'fun'
   | 'installer'
   | 'tools'
+  | 'guidebook'
   | 'privacy'
   | 'terms'
   | 'about';

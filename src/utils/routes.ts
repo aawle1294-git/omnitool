@@ -11,6 +11,7 @@ export const tabToPath: Record<ActiveTab, string> = {
   tools: '/tools',
   fun: '/fun',
   installer: '/installer',
+  guidebook: '/guidebook',
   privacy: '/privacy',
   terms: '/terms',
   about: '/about',
@@ -79,6 +80,11 @@ export const pathToTab = (pathname: string): ActiveTab => {
   // Installer
   if (clean === '/installer' || clean === '/install' || clean === '/설치' || clean === '/마법사') {
     return 'installer';
+  }
+
+  // Guidebook
+  if (clean === '/guidebook' || clean === '/guide' || clean === '/가이드북' || clean === '/단축키') {
+    return 'guidebook';
   }
 
   // Legal & Policy Pages (Google AdSense Requirements)

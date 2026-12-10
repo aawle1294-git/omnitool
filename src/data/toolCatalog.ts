@@ -217,6 +217,18 @@ export const TOOL_CATALOG: ToolCatalogItem[] = [
     keywords: ['설치', '마법사', '프로그램', '앱', 'winget', '크롬', 'vscode', '카카오톡', '포맷'],
     popularRank: 4,
   },
+  {
+    id: 'guidebook-library',
+    tab: 'guidebook',
+    icon: '📚',
+    nameKo: '컴퓨터 팁 · 단축키 가이드북',
+    nameEn: 'PC Tips & Shortcut Guidebooks',
+    descKo: '윈도우, 브라우저, 엑셀, PC 최적화, 개발자, 맥OS 단축키 가이드북 열람 및 다운로드',
+    descEn: 'Read and download illustrated guidebooks for Windows, browsers, Excel, and more',
+    pathKo: '재미 & 시스템 > 가이드북 서재',
+    pathEn: 'Fun & System > Guidebooks',
+    keywords: ['가이드북', '책', '단축키', '컴퓨터', '팁', '꿀팁', '윈도우', '엑셀', '맥북', 'guidebook', 'shortcut'],
+  },
 ];
 
 export const TOP_POPULAR_TOOLS: ToolCatalogItem[] = TOOL_CATALOG.filter(
@@ -294,6 +306,7 @@ export const SIDEBAR_FOLDER_TREE: SidebarFolderNode[] = [
         ],
       },
       { id: 'n-installer', icon: '📦', nameKo: '프로그램 설치 마법사', nameEn: 'App Installer', tab: 'installer' },
+      { id: 'n-guidebook', icon: '📚', nameKo: '단축키 · 팁 가이드북', nameEn: 'Guidebooks', tab: 'guidebook' },
     ],
   },
 ];
