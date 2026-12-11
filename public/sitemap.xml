@@ -1,68 +1,73 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/</loc>
+    <loc>https://alldesk.pages.dev/</loc>
     <priority>1.0</priority>
     <changefreq>daily</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/editor</loc>
+    <loc>https://alldesk.pages.dev/editor</loc>
     <priority>0.9</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/editor/image</loc>
+    <loc>https://alldesk.pages.dev/editor/image</loc>
     <priority>0.9</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/editor/pdf</loc>
+    <loc>https://alldesk.pages.dev/editor/pdf</loc>
     <priority>0.9</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/compressor</loc>
+    <loc>https://alldesk.pages.dev/compressor</loc>
     <priority>0.8</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/converter</loc>
+    <loc>https://alldesk.pages.dev/converter</loc>
     <priority>0.8</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/media</loc>
+    <loc>https://alldesk.pages.dev/media</loc>
     <priority>0.8</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/tools</loc>
+    <loc>https://alldesk.pages.dev/tools</loc>
     <priority>0.7</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/fun</loc>
+    <loc>https://alldesk.pages.dev/fun</loc>
     <priority>0.6</priority>
     <changefreq>weekly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/installer</loc>
+    <loc>https://alldesk.pages.dev/guidebook</loc>
+    <priority>0.8</priority>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://alldesk.pages.dev/installer</loc>
     <priority>0.8</priority>
     <changefreq>weekly</changefreq>
   </url>
   <!-- Mandatory Policy & Legal Pages for Google AdSense -->
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/privacy</loc>
+    <loc>https://alldesk.pages.dev/privacy</loc>
     <priority>0.5</priority>
     <changefreq>monthly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/terms</loc>
+    <loc>https://alldesk.pages.dev/terms</loc>
     <priority>0.5</priority>
     <changefreq>monthly</changefreq>
   </url>
   <url>
-    <loc>https://omnitool.aawle1294.workers.dev/about</loc>
+    <loc>https://alldesk.pages.dev/about</loc>
     <priority>0.5</priority>
     <changefreq>monthly</changefreq>
   </url>
