@@ -3,12 +3,13 @@ import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 import {
   Upload, Download, Loader2, Play, Pause, SkipBack, SkipForward,
   RotateCcw, Sparkles, Image as ImageIcon, Link as LinkIcon,
-  CheckCircle2, Info, Move, Search
+  CheckCircle2, Info, Move, Search, Map as MapIcon
 } from 'lucide-react';
 import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { saveAs } from 'file-saver';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { GifSearchPanel } from './GifSearchPanel';
+import { MinecraftSeedMapPanel } from './MinecraftSeedMapPanel';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Authentic PetPet Constants & Algorithm (by benisland)
@@ -54,12 +55,13 @@ export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => 
   const { lang } = useLanguage();
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
 
-  const [funTab, setFunTab] = useState<'petpet' | 'gif-search'>(
-    initialSubTab === 'gif-search' ? 'gif-search' : 'petpet'
-  );
+  const [funTab, setFunTab] = useState<'petpet' | 'gif-search' | 'seed-map'>(() => {
+    if (initialSubTab === 'gif-search' || initialSubTab === 'seed-map') return initialSubTab;
+    return 'petpet';
+  });
 
   useEffect(() => {
-    if (initialSubTab === 'gif-search' || initialSubTab === 'petpet') {
+    if (initialSubTab === 'gif-search' || initialSubTab === 'petpet' || initialSubTab === 'seed-map') {
       setFunTab(initialSubTab);
     }
   }, [initialSubTab]);
@@ -326,10 +328,12 @@ export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => 
   return (
     <div className="space-y-6 pb-20">
       <NotionPageHeader
-        icon={funTab === 'gif-search' ? '🔍' : '🐾'}
+        icon={funTab === 'gif-search' ? '🔍' : funTab === 'seed-map' ? '🗺️' : '🐾'}
         title={
           funTab === 'gif-search'
             ? L('GIF 검색기', 'GIF Search')
+            : funTab === 'seed-map'
+            ? L('마인크래프트 시드 맵 뷰어', 'Minecraft Seed Map Viewer')
             : L('PetPet GIF 생성기', 'PetPet GIF Generator')
         }
         description={
@@ -337,6 +341,11 @@ export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => 
             ? L(
                 '원하는 움직이는 GIF를 즉시 검색하고 다운로드하거나 링크를 복사하고, PetPet 생성기로 바로 보낼 수 있습니다.',
                 'Search animated GIFs instantly, download or copy URLs, or send directly to the PetPet Generator.'
+              )
+            : funTab === 'seed-map'
+            ? L(
+                '마인크래프트 시드(숫자·텍스트)를 입력하면 바이옴 지형과 마을·차원문·전초기지 등 구조물 좌표를 브라우저에서 바로 미리볼 수 있습니다.',
+                'Enter any Minecraft seed (number or text) to preview biomes and structure coordinates interactively in your browser.'
               )
             : L(
                 '사진이나 일러스트를 업로드하면 귀엽게 쓰다듬는 오리지널 PetPet 밈 GIF를 생성합니다. 위치, 크기, 눌림 강도, 속도를 자유롭게 조절할 수 있습니다.',
@@ -347,9 +356,16 @@ export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => 
           funTab === 'gif-search'
             ? [
                 { label: L('API 키 없이 무료 검색', 'Free Search Without API Key') },
-                { label: L('Giphy 밈 검색 지원', 'Optional Giphy Support') },
+                { label: L('KLIPY · Giphy 밈 검색', 'KLIPY & Giphy Support') },
                 { label: L('원클릭 저장 · URL 복사', 'One-Click Save & Copy') },
                 { label: L('PetPet 즉시 연동', 'Send to PetPet') },
+              ]
+            : funTab === 'seed-map'
+            ? [
+                { label: L('바이옴 · 구조물 미리보기', 'Biomes & Structures') },
+                { label: L('드래그 이동 · 휠 줌', 'Drag Pan & Wheel Zoom') },
+                { label: L('/tp 좌표 원클릭 복사', 'One-Click /tp Copy') },
+                { label: L('PNG 지도 저장', 'Export PNG Map') },
               ]
             : [
                 { label: L('오리지널 손 스프라이트 (5 Frames)', 'Original Hand Sprite (5 Frames)') },
@@ -361,7 +377,7 @@ export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => 
       />
 
       {/* Fun Tools Sub-Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#e9e9e7] dark:border-[#2f2f2f] pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#e9e9e7] dark:border-[#2f2f2f] pb-3">
         <button
           type="button"
           onClick={() => setFunTab('petpet')}
@@ -386,10 +402,24 @@ export const FunToolsView: React.FC<FunToolsViewProps> = ({ initialSubTab }) => 
           <Search className="w-3.5 h-3.5" />
           <span>{L('GIF 검색기', 'GIF Search')}</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setFunTab('seed-map')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            funTab === 'seed-map'
+              ? 'bg-black dark:bg-white text-white dark:text-black shadow-xs'
+              : 'bg-[#f7f6f3] dark:bg-[#232323] text-[#787774] hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <MapIcon className="w-3.5 h-3.5" />
+          <span>{L('마크 시드 맵', 'MC Seed Map')}</span>
+        </button>
       </div>
 
       {funTab === 'gif-search' ? (
         <GifSearchPanel onSendToPetPet={handleSendGifToPetPet} />
+      ) : funTab === 'seed-map' ? (
+        <MinecraftSeedMapPanel />
       ) : (
       <>
       {/* Main Notion-Style 2-Column Grid */}
