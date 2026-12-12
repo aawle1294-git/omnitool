@@ -1,9 +1,29 @@
 [
   {
+    "version": "v3.7.0",
+    "title": "재미 도구함에 마인크래프트 시드 맵 뷰어 추가",
+    "releaseDate": "2026-12-12",
+    "isLatest": true,
+    "tag": "기능 추가",
+    "tagColor": "emerald",
+    "summary": "2026-12-12에 반영된 1건의 자동 업데이트 내역입니다.",
+    "highlights": [
+      "재미 도구함에 마인크래프트 시드 맵 뷰어 추가 (b98d7cd)"
+    ],
+    "details": [
+      {
+        "category": "✨ 신규 기능",
+        "items": [
+          "재미 도구함에 마인크래프트 시드 맵 뷰어 추가 [b98d7cd]"
+        ]
+      }
+    ]
+  },
+  {
     "version": "v3.6.1",
     "title": "alldesk.pages.dev 도메인 일괄 반영 및 크롤러용 초기 HTML 콘텐츠 보강",
     "releaseDate": "2026-12-11",
-    "isLatest": true,
+    "isLatest": false,
     "tag": "버그 수정",
     "tagColor": "rose",
     "summary": "2026-12-11에 반영된 1건의 자동 업데이트 내역입니다.",
