@@ -230,6 +230,18 @@ export const TOOL_CATALOG: ToolCatalogItem[] = [
     keywords: ['가이드북', '책', '단축키', '컴퓨터', '팁', '꿀팁', '윈도우', '보안', '속도', 'guidebook', 'tips'],
     popularRank: 4,
   },
+  {
+    id: 'elementary-quiz',
+    tab: 'quiz',
+    icon: '📝',
+    nameKo: '초등 과목별 문제 출제기',
+    nameEn: 'Elementary Quiz Maker',
+    descKo: '수학 기초 연산(무한 랜덤 출제) 및 국어·영어·사회·과학 문제은행 출제·채점·시험지 저장',
+    descEn: 'Unlimited math drills plus Korean, English, Social Studies & Science quiz worksheets',
+    pathKo: '재미 & 시스템 > 초등 문제 출제기',
+    pathEn: 'Fun & System > Elementary Quiz',
+    keywords: ['초등', '초등학교', '문제', '출제', '수학', '연산', '국어', '영어', '사회', '과학', '시험지', 'quiz'],
+  },
 ];
 
 export const TOP_POPULAR_TOOLS: ToolCatalogItem[] = TOOL_CATALOG.filter(
@@ -308,6 +320,7 @@ export const SIDEBAR_FOLDER_TREE: SidebarFolderNode[] = [
       },
       { id: 'n-seed-map', icon: '🗺️', nameKo: '마크 시드 맵 뷰어', nameEn: 'MC Seed Map', tab: 'fun', subTab: 'seed-map' },
       { id: 'n-guidebook', icon: '📚', nameKo: '컴퓨터 팁 가이드북', nameEn: 'PC Tips Guidebooks', tab: 'guidebook' },
+      { id: 'n-quiz', icon: '📝', nameKo: '초등 문제 출제기', nameEn: 'Elementary Quiz', tab: 'quiz' },
     ],
   },
 ];

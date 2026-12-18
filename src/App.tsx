@@ -9,6 +9,7 @@ import { FunToolsView } from './components/FunTools/FunToolsView';
 import { AppInstallerView } from './components/Installer/AppInstallerView';
 import { ExtraToolsView } from './components/ExtraTools/ExtraToolsView';
 import { GuidebookView } from './components/Guidebook/GuidebookView';
+import { ElementaryQuizView } from './components/Quiz/ElementaryQuizView';
 import { FileEditorView } from './components/Editor/FileEditorView';
 import { EditorHubView } from './components/Editor/EditorHubView';
 import { PrivacyPolicyView } from './components/Legal/PrivacyPolicyView';
@@ -90,6 +91,7 @@ export const App: React.FC = () => {
       fun: t('title.fun'),
       installer: t('title.installer'),
       guidebook: t('title.guidebook'),
+      quiz: t('title.quiz'),
       privacy: t('title.privacy'),
       terms: t('title.terms'),
       about: t('title.about'),
@@ -203,6 +205,7 @@ export const App: React.FC = () => {
           )}
           {activeTab === 'tools' && <ExtraToolsView initialSubTab={activeSubTab} />}
           {activeTab === 'guidebook' && <GuidebookView />}
+          {activeTab === 'quiz' && <ElementaryQuizView />}
           {activeTab === 'privacy' && <PrivacyPolicyView setActiveTab={setActiveTab} />}
           {activeTab === 'terms' && <TermsView setActiveTab={setActiveTab} />}
           {activeTab === 'about' && <AboutView setActiveTab={setActiveTab} />}

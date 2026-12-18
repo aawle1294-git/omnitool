@@ -46,6 +46,7 @@ export const NotionTopBar: React.FC<NotionTopBarProps> = ({
     fun: { title: t('page.fun'), icon: '🐾' },
     tools: { title: t('page.tools'), icon: '🛠️' },
     guidebook: { title: t('page.guidebook'), icon: '📚' },
+    quiz: { title: t('page.quiz'), icon: '📝' },
     privacy: { title: t('page.privacy'), icon: '🛡️' },
     terms: { title: t('page.terms'), icon: '📜' },
     about: { title: t('page.about'), icon: '✨' },
