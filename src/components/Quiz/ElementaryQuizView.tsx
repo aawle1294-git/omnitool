@@ -10,7 +10,9 @@ import {
   Trophy,
   Eye,
   EyeOff,
+  Loader2,
 } from 'lucide-react';
+import { PDFDocument } from 'pdf-lib';
 import { saveAs } from 'file-saver';
 import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -43,6 +45,7 @@ export const ElementaryQuizView: React.FC = () => {
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [showSheetAnswers, setShowSheetAnswers] = useState<boolean>(false);
+  const [pdfExporting, setPdfExporting] = useState<boolean>(false);
 
   const buildNewSet = useCallback(() => {
     const next = generateQuizSet(subject, grade, count);
@@ -68,7 +71,7 @@ export const ElementaryQuizView: React.FC = () => {
         ${
           q.choices
             ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px;">${q.choices
-                .map((c, ci) => `<div>①②③④⑤"[${ci}] ? "" : ""} (${ci + 1}) ${c}</div>`)
+                .map((c, ci) => `<div>(${ci + 1}) ${c}</div>`)
                 .join('')}</div>`
             : `<div style="height:26px;border-bottom:1px dashed #9ca3af;"></div>`
         }
@@ -124,6 +127,181 @@ export const ElementaryQuizView: React.FC = () => {
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
     saveAs(blob, `AllDesk_${subject}_${grade}.txt`);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (questions.length === 0 || pdfExporting) return;
+    setPdfExporting(true);
+    try {
+      // A4 at ~150 DPI (1240 x 1754) for crisp Korean & math rendering
+      const W = 1240;
+      const H = 1754;
+      const PAD_X = 84;
+      const MAX_W = W - PAD_X * 2;
+      const FONT = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+
+      const pages: HTMLCanvasElement[] = [];
+      const createPage = (pageTitle: string, subTitle: string) => {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = '#6b7280';
+        ctx.font = `600 20px ${FONT}`;
+        ctx.fillText('AllDesk 초등 과목별 문제 출제기', PAD_X, 74);
+
+        ctx.fillStyle = '#111827';
+        ctx.font = `800 36px ${FONT}`;
+        ctx.fillText(pageTitle, PAD_X, 122);
+
+        ctx.fillStyle = '#374151';
+        ctx.font = `500 22px ${FONT}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(subTitle, W - PAD_X, 122);
+        ctx.textAlign = 'left';
+
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(PAD_X, 146);
+        ctx.lineTo(W - PAD_X, 146);
+        ctx.stroke();
+
+        pages.push(c);
+        return { c, ctx, y: 192 };
+      };
+
+      const wrapText = (ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] => {
+        const lines: string[] = [];
+        let cur = '';
+        for (const ch of text) {
+          const test = cur + ch;
+          if (ctx.measureText(test).width > maxW && cur.length > 0) {
+            lines.push(cur);
+            cur = ch;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      };
+
+      // 1. Question Pages
+      let cur = createPage(
+        `${currentSubjectMeta.nameKo} (${grade}학년) 단원 평가`,
+        '이름: ____________   점수: _____ / 100'
+      );
+
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        cur.ctx.font = `700 26px ${FONT}`;
+        const qLines = wrapText(cur.ctx, `${i + 1}. ${q.question}`, MAX_W - 36);
+        const choiceRows = q.choices ? Math.ceil(q.choices.length / 2) : 1;
+        const boxH = 34 + qLines.length * 36 + choiceRows * 38 + 24;
+
+        if (cur.y + boxH > H - 70) {
+          cur = createPage(
+            `${currentSubjectMeta.nameKo} (${grade}학년) 단원 평가 (계속)`,
+            `Page ${pages.length + 1}`
+          );
+        }
+
+        // Card border
+        cur.ctx.fillStyle = '#fafafa';
+        cur.ctx.strokeStyle = '#e5e7eb';
+        cur.ctx.lineWidth = 2;
+        cur.ctx.beginPath();
+        cur.ctx.roundRect(PAD_X, cur.y, MAX_W, boxH, 14);
+        cur.ctx.fill();
+        cur.ctx.stroke();
+
+        // Question text
+        let ty = cur.y + 42;
+        cur.ctx.fillStyle = '#111827';
+        cur.ctx.font = `700 26px ${FONT}`;
+        for (const line of qLines) {
+          cur.ctx.fillText(line, PAD_X + 24, ty);
+          ty += 36;
+        }
+
+        // Choices (2 columns)
+        if (q.choices) {
+          cur.ctx.font = `500 22px ${FONT}`;
+          cur.ctx.fillStyle = '#374151';
+          const colW = (MAX_W - 48) / 2;
+          q.choices.forEach((choice, ci) => {
+            const col = ci % 2;
+            const row = Math.floor(ci / 2);
+            const cx = PAD_X + 28 + col * colW;
+            const cy = ty + 14 + row * 38;
+            const label = `(${ci + 1}) ${choice}`;
+            const clipped =
+              cur.ctx.measureText(label).width > colW - 14
+                ? label.slice(0, 26) + '…'
+                : label;
+            cur.ctx.fillText(clipped, cx, cy);
+          });
+        }
+
+        cur.y += boxH + 20;
+      }
+
+      // 2. Answer Key Page(s)
+      cur = createPage(
+        `정답 및 해설 — ${currentSubjectMeta.nameKo} (${grade}학년)`,
+        'AllDesk Answer Key'
+      );
+
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        cur.ctx.font = `500 22px ${FONT}`;
+        const expLines = wrapText(cur.ctx, `${i + 1}번 정답: ${q.answer}  —  ${q.explanation}`, MAX_W - 36);
+        const rowH = 26 + expLines.length * 32;
+
+        if (cur.y + rowH > H - 70) {
+          cur = createPage(
+            `정답 및 해설 (계속)`,
+            `Page ${pages.length + 1}`
+          );
+        }
+
+        cur.ctx.fillStyle = '#111827';
+        cur.ctx.font = `600 22px ${FONT}`;
+        let ty = cur.y + 24;
+        for (const line of expLines) {
+          cur.ctx.fillText(line, PAD_X + 12, ty);
+          ty += 32;
+        }
+        cur.y += rowH + 10;
+      }
+
+      // Build real A4 PDF with pdf-lib
+      const pdfDoc = await PDFDocument.create();
+      for (const canvas of pages) {
+        const pngDataUrl = canvas.toDataURL('image/png');
+        const pngBytes = await fetch(pngDataUrl).then((r) => r.arrayBuffer());
+        const pngImage = await pdfDoc.embedPng(pngBytes);
+        const pdfPage = pdfDoc.addPage([595.28, 841.89]); // A4 in pt
+        pdfPage.drawImage(pngImage, {
+          x: 0,
+          y: 0,
+          width: 595.28,
+          height: 841.89,
+        });
+      }
+
+      const pdfBytes = await pdfDoc.save();
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+      saveAs(blob, `AllDesk_${subject}_${grade}.pdf`);
+    } catch (err: any) {
+      alert(L('PDF 생성 중 오류가 발생했습니다: ', 'PDF generation failed: ') + (err?.message || err));
+    } finally {
+      setPdfExporting(false);
+    }
   };
 
   return (
@@ -237,6 +415,17 @@ export const ElementaryQuizView: React.FC = () => {
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{L('새 문제 출제', 'New Quiz')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={pdfExporting}
+              className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 transition"
+              title={L('A4 PDF 시험지 다운로드 (정답지 포함)', 'Download A4 PDF Worksheet')}
+            >
+              {pdfExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>PDF</span>
             </button>
 
             <button
@@ -395,6 +584,15 @@ export const ElementaryQuizView: React.FC = () => {
               >
                 {showSheetAnswers ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 <span>{showSheetAnswers ? L('정답 숨기기', 'Hide Answers') : L('정답지 보기', 'Show Answers')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={pdfExporting}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                {pdfExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>{L('PDF 저장', 'Save PDF')}</span>
               </button>
               <button
                 type="button"
