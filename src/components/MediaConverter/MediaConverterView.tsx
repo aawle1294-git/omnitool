@@ -41,6 +41,8 @@ interface DownloadTask {
   stage: string;
   fileName: string;
   fileSize: number;
+  downloadUrl?: string;
+  pickerItems?: { type?: string; url: string; thumb?: string }[];
   error?: string;
 }
 
@@ -259,7 +261,7 @@ export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialS
     setJobs((prev) => prev.filter((j) => j.status !== 'done'));
   };
 
-  // ── In-App URL Downloader Logic (100% Native Local Bridge) ───────────────────
+  // ── In-App URL Downloader Logic (Cobalt Proxy on Web / Local Bridge on PC) ──
   const handleUrlDownload = async () => {
     const url = urlInput.trim();
     if (!url) return;
@@ -271,15 +273,84 @@ export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialS
     setDownloadTask({
       id: '',
       status: 'downloading',
-      progress: 5,
+      progress: 15,
       speed: '',
       eta: '',
-      stage: L('작업 요청 생성 중...', 'Creating download task...'),
+      stage: L('Cobalt 엔진으로 미디어 링크 분석 중...', 'Analyzing media link via Cobalt engine...'),
       fileName: '',
       fileSize: 0,
     });
 
     try {
+      if (!isLocalServer()) {
+        const res = await fetch('/api/url-download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            mode: urlMode,
+            quality: urlQuality,
+          }),
+        });
+
+        const ct = res.headers.get('content-type') || '';
+        if (res.status === 503 || res.status === 404 || !ct.includes('application/json')) {
+          throw new Error(
+            L(
+              'Cobalt 서버 주소(COBALT_API_URL)가 Cloudflare Pages에 아직 등록되지 않았습니다.',
+              'COBALT_API_URL is not configured in Cloudflare Pages yet.'
+            )
+          );
+        }
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || data.error || L('미디어 추출에 실패했습니다.', 'Failed to extract media.'));
+        }
+
+        if (data.status === 'picker' && Array.isArray(data.picker) && data.picker.length > 0) {
+          setDownloadTask({
+            id: 'cobalt-picker',
+            status: 'done',
+            progress: 100,
+            speed: '',
+            eta: '',
+            stage: L('여러 항목이 감지되었습니다. 원하는 항목을 내려받으세요.', 'Multiple items found. Pick items to download.'),
+            fileName: data.filename || (urlMode === 'audio' ? 'audio.mp3' : 'media.mp4'),
+            fileSize: 0,
+            pickerItems: data.picker,
+          });
+          return;
+        }
+
+        const dlUrl = data.url;
+        const fName = data.filename || (urlMode === 'audio' ? 'audio.mp3' : 'video.mp4');
+
+        setDownloadTask({
+          id: 'cobalt',
+          status: 'done',
+          progress: 100,
+          speed: '',
+          eta: '',
+          stage: L('다운로드 준비 완료', 'Ready to download'),
+          fileName: fName,
+          fileSize: 0,
+          downloadUrl: dlUrl,
+        });
+
+        if (dlUrl) {
+          const dlLink = document.createElement('a');
+          dlLink.href = dlUrl;
+          dlLink.target = '_blank';
+          dlLink.rel = 'noopener noreferrer';
+          dlLink.download = fName;
+          document.body.appendChild(dlLink);
+          dlLink.click();
+          document.body.removeChild(dlLink);
+        }
+        return;
+      }
+
       const res = await fetch('/api/media-download/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -359,9 +430,13 @@ export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialS
     }
   };
 
-  const triggerDirectDownload = (taskId: string, fileName: string) => {
+  const triggerDirectDownload = (taskId: string, fileName: string, downloadUrl?: string) => {
     const a = document.createElement('a');
-    a.href = `/api/media-download/file?taskId=${taskId}`;
+    a.href = downloadUrl || `/api/media-download/file?taskId=${taskId}`;
+    if (downloadUrl) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    }
     a.download = fileName || (urlMode === 'audio' ? 'audio.mp3' : 'video.mp4');
     document.body.appendChild(a);
     a.click();
@@ -451,29 +526,21 @@ export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialS
       {/* ── URL DOWNLOADER TAB ─────────────────────────────────────────────── */}
       {activeTab === 'url' && (
         <div className="space-y-5">
-          {/* 배포 환경 안내 배너 */}
+          {/* Cobalt 연동 안내 배너 */}
           {!isLocalServer() && (
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-start gap-3">
-              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                <p className="font-bold">{L('URL 다운로드는 웹 정적 호스팅 환경에서 지원되지 않습니다', 'URL Download is not supported in static web hosting')}</p>
-                <p className="text-amber-700 dark:text-amber-400">
-                  {lang === 'en' ? (
-                    <>
-                      Video &amp; audio <strong>file conversion</strong> works directly in your browser using the tabs above without any server.
-                    </>
-                  ) : (
-                    <>
-                      영상·오디오 <strong>파일 변환</strong>은 위 탭(영상/오디오 변환기)에서 서버 전송 없이 브라우저만으로 바로 사용하실 수 있습니다.
-                    </>
-                  )}
-                </p>
-              </div>
+            <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
+                {L(
+                  'Cobalt 서버 프록시(/api/url-download)로 동작합니다. 개인 소장 또는 이용이 허가된 콘텐츠만 다운로드해 주세요.',
+                  'Powered by the Cobalt proxy (/api/url-download). Only download content you own or have permission to save.'
+                )}
+              </p>
             </div>
           )}
 
           {/* Main Card */}
-          <div className={`p-6 bg-white dark:bg-[#1f1f1f] border border-[#e9e9e7] dark:border-[#2f2f2f] rounded-2xl space-y-5 ${!isLocalServer() ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          <div className="p-6 bg-white dark:bg-[#1f1f1f] border border-[#e9e9e7] dark:border-[#2f2f2f] rounded-2xl space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <div className="p-2 bg-[#f7f6f3] dark:bg-[#282828] rounded-xl">
@@ -669,20 +736,24 @@ export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialS
                       <p className="text-xs font-semibold text-[#37352f] dark:text-white truncate">
                         {downloadTask.fileName}
                       </p>
-                      <p className="text-[11px] text-[#787774] font-mono">
-                        {formatBytes(downloadTask.fileSize)}
-                      </p>
+                      {downloadTask.fileSize > 0 && (
+                        <p className="text-[11px] text-[#787774] font-mono">
+                          {formatBytes(downloadTask.fileSize)}
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => triggerDirectDownload(downloadTask.id, downloadTask.fileName)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{L('다시 다운로드', 'Download Again')}</span>
-                    </button>
+                    {(!downloadTask.pickerItems || downloadTask.pickerItems.length === 0) && (
+                      <button
+                        onClick={() => triggerDirectDownload(downloadTask.id, downloadTask.fileName, downloadTask.downloadUrl)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{L('다시 다운로드', 'Download Again')}</span>
+                      </button>
+                    )}
                     <button
                       onClick={resetUrlDownload}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-[#f7f6f3] dark:bg-[#282828] text-[#37352f] dark:text-white font-semibold text-xs rounded-lg border border-[#e9e9e7] dark:border-[#333] hover:bg-[#efefed] dark:hover:bg-[#333] transition"
@@ -691,6 +762,25 @@ export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialS
                     </button>
                   </div>
                 </div>
+
+                {downloadTask.pickerItems && downloadTask.pickerItems.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {downloadTask.pickerItems.map((item, idx) => (
+                      <a
+                        key={`${item.url}-${idx}`}
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-[#1f1f1f] border border-emerald-200/70 dark:border-emerald-800/60 rounded-lg text-xs font-semibold text-[#37352f] dark:text-white hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition"
+                      >
+                        <span className="truncate">
+                          {L(`항목 ${idx + 1}`, `Item ${idx + 1}`)} {item.type ? `(${item.type})` : ''}
+                        </span>
+                        <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

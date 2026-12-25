@@ -1,9 +1,29 @@
 [
   {
+    "version": "v3.9.1",
+    "title": "AllDesk Weegloo 연동을 새 계정(올데스크 Space ASdiVi2Y)으로 전환",
+    "releaseDate": "2026-12-26",
+    "isLatest": true,
+    "tag": "최적화 및 보안",
+    "tagColor": "blue",
+    "summary": "2026-12-26에 반영된 1건의 자동 업데이트 내역입니다.",
+    "highlights": [
+      "AllDesk Weegloo 연동을 새 계정(올데스크 Space ASdiVi2Y)으로 전환 (eb9bc06)"
+    ],
+    "details": [
+      {
+        "category": "⚙️ 인프라 및 개선",
+        "items": [
+          "AllDesk Weegloo 연동을 새 계정(올데스크 Space ASdiVi2Y)으로 전환 [eb9bc06]"
+        ]
+      }
+    ]
+  },
+  {
     "version": "v3.9.0",
     "title": "비디오·음악 오선보 악보 생성기(/media) 추가 (PDF·PNG·MusicXML·계이름) 외 9건",
     "releaseDate": "2026-12-25",
-    "isLatest": true,
+    "isLatest": false,
     "tag": "기능 추가",
     "tagColor": "emerald",
     "summary": "2026-12-25에 반영된 10건의 자동 업데이트 내역입니다.",

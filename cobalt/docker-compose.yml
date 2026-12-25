@@ -1,0 +1,16 @@
+services:
+  cobalt:
+    image: ghcr.io/imputnet/cobalt:10
+    container_name: alldesk-cobalt
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      # Change this to your public Cobalt domain (e.g. https://cobalt.example.com)
+      API_URL: "https://YOUR-COBALT-DOMAIN"
+      # Allow your AllDesk frontend origin
+      API_CORS_WILDCARD: "0"
+      # Optional: generate a random key and set the same value as COBALT_API_KEY in Cloudflare Pages
+      API_AUTH_REQUIRED: "0"
+      API_NAME: "AllDesk Cobalt"
+      DURATION_LIMIT: "10800"
