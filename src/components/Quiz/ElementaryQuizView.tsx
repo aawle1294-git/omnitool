@@ -21,7 +21,9 @@ import {
   GradeBand,
   QuizQuestion,
   generateQuizSet,
+  STATIC_QUESTION_BANK,
 } from '../../data/elementaryQuizData';
+import { fetchWeeglooQuizQuestions } from '../../lib/weegloo';
 
 const SUBJECTS: { id: QuizSubject; icon: string; nameKo: string; nameEn: string }[] = [
   { id: 'math', icon: '➕', nameKo: '수학 (연산)', nameEn: 'Math (Arithmetic)' },
@@ -46,13 +48,44 @@ export const ElementaryQuizView: React.FC = () => {
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [showSheetAnswers, setShowSheetAnswers] = useState<boolean>(false);
   const [pdfExporting, setPdfExporting] = useState<boolean>(false);
+  const [remoteQuestions, setRemoteQuestions] = useState<Omit<QuizQuestion, 'id'>[]>([]);
+  const [cloudSynced, setCloudSynced] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchWeeglooQuizQuestions()
+      .then((items) => {
+        if (!active || items.length === 0) return;
+        setRemoteQuestions(items);
+        setCloudSynced(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const buildNewSet = useCallback(() => {
-    const next = generateQuizSet(subject, grade, count);
-    setQuestions(next);
+    if (subject !== 'math' && remoteQuestions.length > 0) {
+      const combinedPool = [...remoteQuestions, ...STATIC_QUESTION_BANK];
+      const exact = combinedPool.filter((q) => q.subject === subject && q.grade === grade);
+      const fallback = combinedPool.filter((q) => q.subject === subject && q.grade !== grade);
+      const dedup = new Map<string, Omit<QuizQuestion, 'id'>>();
+      [...exact, ...fallback].forEach((q) => {
+        if (!dedup.has(q.question)) dedup.set(q.question, q);
+      });
+      const picked = Array.from(dedup.values()).slice(0, count).map((q, idx) => ({
+        ...q,
+        id: `${subject}-wg-${idx}-${Date.now()}`,
+      }));
+      setQuestions(picked);
+    } else {
+      const next = generateQuizSet(subject, grade, count);
+      setQuestions(next);
+    }
     setUserAnswers({});
     setSubmitted(false);
-  }, [subject, grade, count]);
+  }, [subject, grade, count, remoteQuestions]);
 
   useEffect(() => {
     buildNewSet();
@@ -317,6 +350,7 @@ export const ElementaryQuizView: React.FC = () => {
           { label: L('수학 무한 연산 생성', 'Unlimited Math Drills') },
           { label: L('5대 과목 문제은행', '5 Core Subjects') },
           { label: L('즉시 채점 · 시험지 저장', 'Auto Grading & Print Export') },
+          ...(cloudSynced ? [{ label: L('☁️ Weegloo 문제은행 연동', '☁️ Weegloo Bank Live') }] : []),
         ]}
       />
 

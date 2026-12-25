@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   BookOpen,
   Download,
@@ -16,6 +16,7 @@ import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { copyToClipboard } from '../../utils/formatters';
 import { GUIDEBOOKS, GuideBook } from '../../data/guidebooksData';
+import { fetchWeeglooGuidebooks } from '../../lib/weegloo';
 
 type BookCategory = 'all' | GuideBook['category'];
 
@@ -28,10 +29,29 @@ export const GuidebookView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [openBook, setOpenBook] = useState<GuideBook | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [books, setBooks] = useState<GuideBook[]>(GUIDEBOOKS);
+  const [cloudSynced, setCloudSynced] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchWeeglooGuidebooks()
+      .then((remoteBooks) => {
+        if (!active || remoteBooks.length === 0) return;
+        const mergedMap = new Map<string, GuideBook>();
+        GUIDEBOOKS.forEach((b) => mergedMap.set(b.id, b));
+        remoteBooks.forEach((rb) => mergedMap.set(rb.id, rb));
+        setBooks(Array.from(mergedMap.values()));
+        setCloudSynced(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return GUIDEBOOKS.filter((book) => {
+    return books.filter((book) => {
       if (category !== 'all' && book.category !== category) return false;
       if (!q) return true;
       const text = [
@@ -55,7 +75,7 @@ export const GuidebookView: React.FC = () => {
         .toLowerCase();
       return text.includes(q);
     });
-  }, [category, searchQuery]);
+  }, [category, searchQuery, books]);
 
   const countTips = (book: GuideBook) =>
     book.chapters.reduce((sum, ch) => sum + ch.items.length, 0);
@@ -168,9 +188,10 @@ export const GuidebookView: React.FC = () => {
           'Browse and download practical guidebooks covering PC speed, security, file/web tips, and consolidated Windows shortcuts.'
         )}
         tags={[
-          { label: L(`${GUIDEBOOKS.length}권의 팁 가이드북`, `${GUIDEBOOKS.length} Tip Books`) },
+          { label: L(`${books.length}권의 팁 가이드북`, `${books.length} Tip Books`) },
           { label: L('컴퓨터 실전 팁 중심', 'Practical PC Tips') },
           { label: L('HTML · MD · TXT 다운로드', 'HTML / MD / TXT Download') },
+          ...(cloudSynced ? [{ label: L('☁️ Weegloo CMS 실시간 연동', '☁️ Weegloo CMS Live') }] : []),
         ]}
       />
 
