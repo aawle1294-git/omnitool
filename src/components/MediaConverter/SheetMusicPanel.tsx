@@ -47,8 +47,101 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-// Fast YIN-style normalized difference pitch detector for monophonic/melody extraction
-function detectPitchHz(frame: Float32Array, sampleRate: number, minHz = 80, maxHz = 1100): number | null {
+// In-place Radix-2 Cooley-Tukey FFT
+function fftMagnitude(real: Float32Array, imag: Float32Array): Float32Array {
+  const n = real.length;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    if (i < j) {
+      [real[i], real[j]] = [real[j], real[i]];
+      [imag[i], imag[j]] = [imag[j], imag[i]];
+    }
+    let m = n >> 1;
+    while (m >= 1 && j >= m) {
+      j -= m;
+      m >>= 1;
+    }
+    j += m;
+  }
+  for (let s = 1; s < n; s <<= 1) {
+    const angle = -Math.PI / s;
+    const wReal = Math.cos(angle);
+    const wImag = Math.sin(angle);
+    for (let k = 0; k < n; k += s << 1) {
+      let curR = 1;
+      let curI = 0;
+      for (let m = 0; m < s; m++) {
+        const i1 = k + m;
+        const i2 = i1 + s;
+        const tR = curR * real[i2] - curI * imag[i2];
+        const tI = curR * imag[i2] + curI * real[i2];
+        real[i2] = real[i1] - tR;
+        imag[i2] = imag[i1] - tI;
+        real[i1] += tR;
+        imag[i1] += tI;
+        const nextR = curR * wReal - curI * wImag;
+        curI = curR * wImag + curI * wReal;
+        curR = nextR;
+      }
+    }
+  }
+  const half = n >> 1;
+  const mag = new Float32Array(half);
+  for (let i = 0; i < half; i++) {
+    mag[i] = Math.hypot(real[i], imag[i]);
+  }
+  return mag;
+}
+
+// Harmonic-sum FFT detector: works even on full mixed songs with drums & bass
+function detectMelodyMidiFFT(
+  frame: Float32Array,
+  sampleRate: number,
+  fftSize = 8192
+): { midi: number | null; rms: number } {
+  let rms = 0;
+  for (let i = 0; i < frame.length; i++) rms += frame[i] * frame[i];
+  rms = Math.sqrt(rms / frame.length);
+  if (rms < 0.008) return { midi: null, rms };
+
+  const real = new Float32Array(fftSize);
+  const imag = new Float32Array(fftSize);
+  const len = Math.min(frame.length, fftSize);
+  for (let i = 0; i < len; i++) {
+    const hann = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (len - 1)));
+    real[i] = frame[i] * hann;
+  }
+
+  const mag = fftMagnitude(real, imag);
+  const binHz = sampleRate / fftSize;
+
+  const sampleBin = (hz: number) => {
+    const idx = Math.round(hz / binHz);
+    if (idx <= 1 || idx >= mag.length - 1) return 0;
+    return Math.max(mag[idx - 1], mag[idx], mag[idx + 1]);
+  };
+
+  // Search melody range C3 (48, 130Hz) to E6 (88, 1318Hz), preferring treble range C4-A5
+  let bestMidi = -1;
+  let bestScore = 0;
+  for (let m = 55; m <= 84; m++) {
+    const f0 = midiToFreq(m);
+    const h1 = sampleBin(f0);
+    const h2 = sampleBin(f0 * 2);
+    const h3 = sampleBin(f0 * 3);
+    const score = h1 + 0.55 * h2 + 0.25 * h3;
+    if (score > bestScore) {
+      bestScore = score;
+      bestMidi = m;
+    }
+  }
+
+  if (bestMidi === -1 || bestScore < 0.5) return { midi: null, rms };
+  return { midi: bestMidi, rms };
+}
+
+// Fast YIN-style normalized difference pitch detector for solo monophonic audio
+function detectPitchHz(frame: Float32Array, sampleRate: number, minHz = 130, maxHz = 1100): number | null {
   let rms = 0;
   for (let i = 0; i < frame.length; i++) {
     rms += frame[i] * frame[i];
@@ -142,6 +235,7 @@ export const SheetMusicPanel: React.FC = () => {
   const [fileName, setFileName] = useState<string>('');
   const [bpm, setBpm] = useState<number>(110);
   const [maxSeconds, setMaxSeconds] = useState<number>(45);
+  const [analysisMode, setAnalysisMode] = useState<'melody' | 'solo'>('melody');
   const [showNoteLabels, setShowNoteLabels] = useState<boolean>(true);
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -189,56 +283,88 @@ export const SheetMusicPanel: React.FC = () => {
 
       setAudioDuration(audioBuffer.duration);
 
-      // Mix down to mono
+      const sr = audioBuffer.sampleRate;
       const totalSamples = Math.min(
         audioBuffer.length,
-        Math.floor(maxSeconds * audioBuffer.sampleRate)
+        Math.floor(maxSeconds * sr)
       );
-      const mono = new Float32Array(totalSamples);
-      const chCount = audioBuffer.numberOfChannels;
-      for (let ch = 0; ch < chCount; ch++) {
-        const data = audioBuffer.getChannelData(ch);
-        for (let i = 0; i < totalSamples; i++) {
-          mono[i] += data[i] / chCount;
+
+      // Apply bandpass filter (220Hz - 1400Hz) in melody mode to remove drums/bass rumble
+      let mono: Float32Array;
+      if (analysisMode === 'melody' && typeof OfflineAudioContext !== 'undefined') {
+        const offCtx = new OfflineAudioContext(1, totalSamples, sr);
+        const src = offCtx.createBufferSource();
+        src.buffer = audioBuffer;
+
+        const hp = offCtx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 210;
+
+        const lp = offCtx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1450;
+
+        src.connect(hp);
+        hp.connect(lp);
+        lp.connect(offCtx.destination);
+        src.start(0);
+        const filtered = await offCtx.startRendering();
+        mono = filtered.getChannelData(0);
+      } else {
+        mono = new Float32Array(totalSamples);
+        const chCount = audioBuffer.numberOfChannels;
+        for (let ch = 0; ch < chCount; ch++) {
+          const data = audioBuffer.getChannelData(ch);
+          for (let i = 0; i < totalSamples; i++) {
+            mono[i] += data[i] / chCount;
+          }
         }
       }
 
-      const sr = audioBuffer.sampleRate;
-      const winSize = Math.min(4096, Math.max(2048, Math.floor(sr * 0.06)));
-      const hopSize = Math.floor(sr * 0.05); // 50ms resolution
+      const winSize = analysisMode === 'melody' ? 4096 : Math.min(4096, Math.max(2048, Math.floor(sr * 0.06)));
+      const hopSize = Math.floor(sr * 0.06); // 60ms resolution
 
-      const rawFrames: { t: number; midi: number | null }[] = [];
+      const rawFrames: { t: number; midi: number | null; rms: number }[] = [];
       for (let pos = 0; pos + winSize <= mono.length; pos += hopSize) {
         const slice = mono.subarray(pos, pos + winSize);
-        const hz = detectPitchHz(slice, sr);
-        if (hz && hz >= 80 && hz <= 1100) {
-          const midi = Math.round(69 + 12 * Math.log2(hz / 440));
-          rawFrames.push({ t: pos / sr, midi });
+        if (analysisMode === 'melody') {
+          const { midi, rms } = detectMelodyMidiFFT(slice, sr, 8192);
+          rawFrames.push({ t: pos / sr, midi, rms });
         } else {
-          rawFrames.push({ t: pos / sr, midi: null });
+          const hz = detectPitchHz(slice, sr);
+          let rms = 0;
+          for (let i = 0; i < slice.length; i++) rms += slice[i] * slice[i];
+          rms = Math.sqrt(rms / slice.length);
+          if (hz && hz >= 130 && hz <= 1100) {
+            const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+            rawFrames.push({ t: pos / sr, midi, rms });
+          } else {
+            rawFrames.push({ t: pos / sr, midi: null, rms });
+          }
         }
       }
 
-      // Median filter (window 3) to eliminate single-frame octave glitches
-      const smoothed: { t: number; midi: number | null }[] = rawFrames.map((f, idx) => {
+      // Median smoothing (window 3)
+      const smoothed = rawFrames.map((f, idx) => {
         const prev = rawFrames[idx - 1]?.midi;
         const next = rawFrames[idx + 1]?.midi;
         if (f.midi !== null && prev !== null && next !== null && prev === next && f.midi !== prev) {
-          return { t: f.t, midi: prev };
+          return { ...f, midi: prev };
         }
         return f;
       });
 
-      // Merge consecutive frames of same MIDI note into discrete notes
+      // Merge consecutive frames + split on strong volume onset (repeated notes)
       const merged: TranscribedNote[] = [];
       let curMidi: number | null = null;
       let curStart = 0;
       let curEnd = 0;
+      let prevRms = 0;
 
       const flushNote = () => {
         if (curMidi === null) return;
         const dur = curEnd - curStart;
-        if (dur >= 0.09) {
+        if (dur >= 0.08) {
           const info = midiToNote(curMidi);
           merged.push({
             midi: info.midi,
@@ -255,16 +381,19 @@ export const SheetMusicPanel: React.FC = () => {
         if (frame.midi === null) {
           flushNote();
           curMidi = null;
+          prevRms = frame.rms;
           continue;
         }
-        if (curMidi === frame.midi) {
-          curEnd = frame.t + 0.05;
+        const isOnset = prevRms > 0 && frame.rms > prevRms * 1.65 && frame.t - curStart >= 0.16;
+        if (curMidi === frame.midi && !isOnset) {
+          curEnd = frame.t + 0.06;
         } else {
           flushNote();
           curMidi = frame.midi;
           curStart = frame.t;
-          curEnd = frame.t + 0.05;
+          curEnd = frame.t + 0.06;
         }
+        prevRms = frame.rms;
       }
       flushNote();
 
@@ -687,6 +816,18 @@ export const SheetMusicPanel: React.FC = () => {
                 onChange={(e) => setBpm(Number(e.target.value))}
                 className="w-24 accent-violet-600"
               />
+            </label>
+
+            <label className="flex items-center gap-2 font-semibold text-[#37352f] dark:text-[#e3e2e0]">
+              <span>{L('추출 모드:', 'Mode:')}</span>
+              <select
+                value={analysisMode}
+                onChange={(e) => setAnalysisMode(e.target.value as 'melody' | 'solo')}
+                className="px-2 py-1 rounded-lg bg-[#f7f6f3] dark:bg-[#282828] border border-[#e9e9e7] dark:border-[#333]"
+              >
+                <option value="melody">{L('🎵 일반 음악/영상 멜로디 (추천)', '🎵 Full Song Melody')}</option>
+                <option value="solo">{L('🎹 단선율/보컬 정밀 (YIN)', '🎹 Solo Instrument (YIN)')}</option>
+              </select>
             </label>
 
             <label className="flex items-center gap-2 font-semibold text-[#37352f] dark:text-[#e3e2e0]">
