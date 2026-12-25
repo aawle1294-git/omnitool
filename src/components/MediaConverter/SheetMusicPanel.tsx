@@ -93,10 +93,11 @@ function fftMagnitude(real: Float32Array, imag: Float32Array): Float32Array {
   return mag;
 }
 
-// Harmonic-sum FFT detector: works even on full mixed songs with drums & bass
+// Harmonic-sum FFT detector with tonality check & pitch continuity
 function detectMelodyMidiFFT(
   frame: Float32Array,
   sampleRate: number,
+  prevMidi: number | null,
   fftSize = 8192
 ): { midi: number | null; rms: number } {
   let rms = 0;
@@ -115,28 +116,50 @@ function detectMelodyMidiFFT(
   const mag = fftMagnitude(real, imag);
   const binHz = sampleRate / fftSize;
 
+  // Compute average noise floor in melody band (220Hz - 1400Hz)
+  const lowBin = Math.max(1, Math.floor(220 / binHz));
+  const highBin = Math.min(mag.length - 1, Math.ceil(1400 / binHz));
+  let bandSum = 0;
+  for (let b = lowBin; b <= highBin; b++) bandSum += mag[b];
+  const avgMag = bandSum / Math.max(1, highBin - lowBin + 1);
+
   const sampleBin = (hz: number) => {
     const idx = Math.round(hz / binHz);
     if (idx <= 1 || idx >= mag.length - 1) return 0;
     return Math.max(mag[idx - 1], mag[idx], mag[idx + 1]);
   };
 
-  // Search melody range C3 (48, 130Hz) to E6 (88, 1318Hz), preferring treble range C4-A5
+  // Search treble melody range G3 (55) to C6 (84) with continuity preference
   let bestMidi = -1;
   let bestScore = 0;
+  let rawBestPeak = 0;
+
   for (let m = 55; m <= 84; m++) {
     const f0 = midiToFreq(m);
     const h1 = sampleBin(f0);
     const h2 = sampleBin(f0 * 2);
     const h3 = sampleBin(f0 * 3);
-    const score = h1 + 0.55 * h2 + 0.25 * h3;
+    let score = h1 + 0.55 * h2 + 0.25 * h3;
+
+    // Gentle continuity bonus to avoid random octave/large jumps on noisy frames
+    if (prevMidi !== null) {
+      const dist = Math.abs(m - prevMidi);
+      if (dist === 0) score *= 1.18;
+      else if (dist <= 4) score *= 1.08;
+      else if (dist > 10) score *= 0.82;
+    }
+
     if (score > bestScore) {
       bestScore = score;
       bestMidi = m;
+      rawBestPeak = h1;
     }
   }
 
-  if (bestMidi === -1 || bestScore < 0.5) return { midi: null, rms };
+  // Reject percussive/noisy frames where peak doesn't stand out above band average
+  if (bestMidi === -1 || avgMag <= 0 || rawBestPeak < avgMag * 2.4) {
+    return { midi: null, rms };
+  }
   return { midi: bestMidi, rms };
 }
 
@@ -325,10 +348,12 @@ export const SheetMusicPanel: React.FC = () => {
       const hopSize = Math.floor(sr * 0.06); // 60ms resolution
 
       const rawFrames: { t: number; midi: number | null; rms: number }[] = [];
+      let lastDetectedMidi: number | null = null;
       for (let pos = 0; pos + winSize <= mono.length; pos += hopSize) {
         const slice = mono.subarray(pos, pos + winSize);
         if (analysisMode === 'melody') {
-          const { midi, rms } = detectMelodyMidiFFT(slice, sr, 8192);
+          const { midi, rms } = detectMelodyMidiFFT(slice, sr, lastDetectedMidi, 8192);
+          if (midi !== null) lastDetectedMidi = midi;
           rawFrames.push({ t: pos / sr, midi, rms });
         } else {
           const hz = detectPitchHz(slice, sr);
@@ -364,7 +389,8 @@ export const SheetMusicPanel: React.FC = () => {
       const flushNote = () => {
         if (curMidi === null) return;
         const dur = curEnd - curStart;
-        if (dur >= 0.08) {
+        // Require at least 2 frames (~110ms) to filter out transient noise spikes
+        if (dur >= 0.11) {
           const info = midiToNote(curMidi);
           merged.push({
             midi: info.midi,
@@ -618,38 +644,71 @@ export const SheetMusicPanel: React.FC = () => {
     playCtxRef.current = ctx;
     setIsPlaying(true);
 
-    let timeOffsetMs = 0;
-    const baseNow = ctx.currentTime + 0.05;
+    // Master warm compressor + lowpass for pleasant piano-like tone
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 0.7;
+    const masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.frequency.value = 2600;
+    masterFilter.Q.value = 0.7;
+    masterFilter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    const firstStart = notes[0].startSec;
+    const speedRatio = 110 / Math.max(60, bpm);
+    const baseNow = ctx.currentTime + 0.06;
+    let lastEndMs = 0;
 
     notes.forEach((n, idx) => {
-      const durSec = Math.max(0.14, (n.beats * 60) / bpm);
-      const startAudio = baseNow + timeOffsetMs / 1000;
+      const relStartSec = Math.max(0, (n.startSec - firstStart) * speedRatio);
+      const durSec = Math.max(0.18, Math.min(1.8, n.durationSec * speedRatio));
+      const releaseTail = 0.22;
+      const startAudio = baseNow + relStartSec;
+      const freq = midiToFreq(n.midi);
 
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(midiToFreq(n.midi), startAudio);
+      // Warm electric-piano voice: fundamental + soft 2nd harmonic
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      osc1.type = 'triangle';
+      osc2.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, startAudio);
+      osc2.frequency.setValueAtTime(freq * 2, startAudio);
 
-      gain.gain.setValueAtTime(0.001, startAudio);
-      gain.gain.exponentialRampToValueAtTime(0.22, startAudio + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, startAudio + durSec * 0.95);
+      const g1 = ctx.createGain();
+      const g2 = ctx.createGain();
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(startAudio);
-      osc.stop(startAudio + durSec);
+      // Natural piano attack + exponential decay + soft release tail
+      g1.gain.setValueAtTime(0.0001, startAudio);
+      g1.gain.linearRampToValueAtTime(0.24, startAudio + 0.015);
+      g1.gain.exponentialRampToValueAtTime(0.08, startAudio + durSec);
+      g1.gain.exponentialRampToValueAtTime(0.0001, startAudio + durSec + releaseTail);
+
+      g2.gain.setValueAtTime(0.0001, startAudio);
+      g2.gain.linearRampToValueAtTime(0.07, startAudio + 0.01);
+      g2.gain.exponentialRampToValueAtTime(0.0001, startAudio + durSec * 0.7);
+
+      osc1.connect(g1);
+      osc2.connect(g2);
+      g1.connect(masterFilter);
+      g2.connect(masterFilter);
+
+      osc1.start(startAudio);
+      osc2.start(startAudio);
+      osc1.stop(startAudio + durSec + releaseTail + 0.02);
+      osc2.stop(startAudio + durSec + releaseTail + 0.02);
+
+      const startMs = relStartSec * 1000;
+      lastEndMs = Math.max(lastEndMs, (relStartSec + durSec + releaseTail) * 1000);
 
       const timer = window.setTimeout(() => {
         setActiveNoteIdx(idx);
-      }, timeOffsetMs);
+      }, startMs);
       playTimersRef.current.push(timer);
-
-      timeOffsetMs += durSec * 1000;
     });
 
     const endTimer = window.setTimeout(() => {
       stopPlayback();
-    }, timeOffsetMs + 150);
+    }, lastEndMs + 150);
     playTimersRef.current.push(endTimer);
   };
 
