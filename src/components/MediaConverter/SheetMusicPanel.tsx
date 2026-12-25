@@ -235,6 +235,55 @@ function detectPitchHz(frame: Float32Array, sampleRate: number, minHz = 130, max
   return sampleRate / betterTau;
 }
 
+function encodeMonoWavBase64(audioBuffer: AudioBuffer, maxSec: number): string {
+  const targetRate = 16000;
+  const srcRate = audioBuffer.sampleRate;
+  const maxSrcSamples = Math.min(audioBuffer.length, Math.floor(maxSec * srcRate));
+  const outLen = Math.floor((maxSrcSamples * targetRate) / srcRate);
+  const chCount = audioBuffer.numberOfChannels;
+
+  // Mix & downsample to 16kHz 16-bit mono PCM (~32KB/sec)
+  const buffer = new ArrayBuffer(44 + outLen * 2);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + outLen * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, outLen * 2, true);
+
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < chCount; c++) channels.push(audioBuffer.getChannelData(c));
+
+  for (let i = 0; i < outLen; i++) {
+    const srcIdx = Math.min(maxSrcSamples - 1, Math.floor((i * srcRate) / targetRate));
+    let sample = 0;
+    for (let c = 0; c < chCount; c++) sample += channels[c][srcIdx] / chCount;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 function quantizeBeats(durationSec: number, bpm: number): number {
   const rawBeats = (durationSec * bpm) / 60;
   const grid = [0.25, 0.5, 1, 1.5, 2, 3, 4];
@@ -257,8 +306,8 @@ export const SheetMusicPanel: React.FC = () => {
 
   const [fileName, setFileName] = useState<string>('');
   const [bpm, setBpm] = useState<number>(110);
-  const [maxSeconds, setMaxSeconds] = useState<number>(45);
-  const [analysisMode, setAnalysisMode] = useState<'melody' | 'solo'>('melody');
+  const [maxSeconds, setMaxSeconds] = useState<number>(30);
+  const [analysisMode, setAnalysisMode] = useState<'ai' | 'melody' | 'solo'>('ai');
   const [showNoteLabels, setShowNoteLabels] = useState<boolean>(true);
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -305,6 +354,59 @@ export const SheetMusicPanel: React.FC = () => {
       await ctx.close();
 
       setAudioDuration(audioBuffer.duration);
+
+      // ── AI Mode (Gemini 2.5 Flash via /api/transcribe-score) ──
+      if (analysisMode === 'ai') {
+        const audioBase64 = encodeMonoWavBase64(audioBuffer, Math.min(maxSeconds, 45));
+        const res = await fetch('/api/transcribe-score', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audioBase64,
+            mimeType: 'audio/wav',
+          }),
+        });
+
+        const ct = res.headers.get('content-type') || '';
+        if (res.status === 503 || res.status === 404 || !ct.includes('application/json')) {
+          throw new Error(
+            L(
+              '서버에 GEMINI_API_KEY가 아직 등록되지 않았습니다. Cloudflare Pages Variables에 GEMINI_API_KEY를 등록하거나 추출 모드를 [일반 음악/영상 멜로디]로 바꿔주세요.',
+              'GEMINI_API_KEY is not configured on Cloudflare Pages yet. Add GEMINI_API_KEY in Variables or switch Mode to Local Melody.'
+            )
+          );
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.message || `AI Error (${res.status})`);
+        }
+
+        const aiBpm = Math.max(60, Math.min(180, Math.round(Number(data?.bpm) || bpm)));
+        setBpm(aiBpm);
+
+        const aiNotes: TranscribedNote[] = (Array.isArray(data?.notes) ? data.notes : [])
+          .filter((n: any) => typeof n?.midi === 'number' && n.midi >= 40 && n.midi <= 96)
+          .slice(0, 140)
+          .map((n: any) => {
+            const info = midiToNote(n.midi);
+            const dur = Math.max(0.12, Number(n.durationSec) || 0.35);
+            return {
+              midi: info.midi,
+              name: info.name,
+              solfegeKo: info.solfegeKo,
+              startSec: Number(n.startSec) || 0,
+              durationSec: Number(dur.toFixed(2)),
+              beats: quantizeBeats(dur, aiBpm),
+            };
+          });
+
+        setNotes(aiNotes);
+        if (aiNotes.length === 0) {
+          setError(L('AI가 음표를 추출하지 못했습니다. 다른 구간이나 파일을 시도해보세요.', 'AI could not extract notes from this clip.'));
+        }
+        return;
+      }
 
       const sr = audioBuffer.sampleRate;
       const totalSamples = Math.min(
@@ -881,11 +983,12 @@ export const SheetMusicPanel: React.FC = () => {
               <span>{L('추출 모드:', 'Mode:')}</span>
               <select
                 value={analysisMode}
-                onChange={(e) => setAnalysisMode(e.target.value as 'melody' | 'solo')}
+                onChange={(e) => setAnalysisMode(e.target.value as 'ai' | 'melody' | 'solo')}
                 className="px-2 py-1 rounded-lg bg-[#f7f6f3] dark:bg-[#282828] border border-[#e9e9e7] dark:border-[#333]"
               >
-                <option value="melody">{L('🎵 일반 음악/영상 멜로디 (추천)', '🎵 Full Song Melody')}</option>
-                <option value="solo">{L('🎹 단선율/보컬 정밀 (YIN)', '🎹 Solo Instrument (YIN)')}</option>
+                <option value="ai">{L('🤖 AI 정밀 채보 (Gemini · 추천)', '🤖 AI Transcription (Gemini)')}</option>
+                <option value="melody">{L('🎵 로컬 멜로디 추출 (FFT)', '🎵 Local Melody (FFT)')}</option>
+                <option value="solo">{L('🎹 로컬 단선율 정밀 (YIN)', '🎹 Local Solo (YIN)')}</option>
               </select>
             </label>
 
@@ -897,6 +1000,7 @@ export const SheetMusicPanel: React.FC = () => {
                 className="px-2 py-1 rounded-lg bg-[#f7f6f3] dark:bg-[#282828] border border-[#e9e9e7] dark:border-[#333]"
               >
                 <option value={20}>20{L('초', 's')}</option>
+                <option value={30}>30{L('초', 's')}</option>
                 <option value={45}>45{L('초', 's')}</option>
                 <option value={90}>90{L('초', 's')}</option>
               </select>
