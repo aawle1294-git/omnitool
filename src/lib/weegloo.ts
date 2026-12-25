@@ -2,20 +2,20 @@ import { GuideBook } from '../data/guidebooksData';
 import { QuizQuestion, QuizSubject, GradeBand } from '../data/elementaryQuizData';
 
 export const WEEGLOO_CONFIG = {
-  spaceId: 'dWdocACQ',
-  defaultLocale: 'ko-KR',
+  spaceId: 'ASdiVi2Y',
+  defaultLocale: 'en-US',
   cdaBase: 'https://cda.weegloo.com',
   acmaBase: 'https://acma.weegloo.com',
   acdaBase: 'https://acda.weegloo.com',
   authBase: 'https://auth.weegloo.com',
   deliveryToken:
     (import.meta as any).env?.VITE_WEEGLOO_DELIVERY_TOKEN ||
-    'DVRAT2sTXNxqUYVeMlFKmRncmHF6qcU4qJH0xWL5wap6tZXysnDC90jJwJ8kLQrek8YPDUZQuljWVDjzFnc7ZKmYXlcH5EDWaGfbRSSA58kYPIqsKo7MzWTOEFAqBM1koaQQJ1mYgf9XaKBbrIVe8uST4qdvw1d2MdzRbAFo085JkBKJ',
+    'DVRATLdeptK1gQomTDIyvAvV0vqOzzIaidUlYpmjR57oiP4ObAEscHMZmP7rkBw2CbAVbWbZGLrnVXEIKipJKZk2UH5SUzSdxoz3DaszAmnp5GuZ7UYWbKLSBj6kWoZJH8rjHk9PvTkfOPFikRJKQSiUnm0WlT3z8bPKtzw02Uju7JZlk',
   contentTypes: {
-    guidebook: '3trmXRM902iOBr3tIKBM8NeWMDHbN9',
-    quizQuestion: '3trmXRM902iOBr3tIKBM8NehmLYsYg',
-    userNote: '3trmXRM902iOBr3tIKBM8Neu238wyI',
-    userSavedItem: '3trmXRM902iOBr3tIKBM8Nf4zfdHni',
+    guidebook: '3trmXRM902iOBr3tIKBM96ZXEFhE48',
+    quizQuestion: '3trmXRM902iOBr3tIKBM96ZhJlTpKP',
+    userNote: '3trmXRM902iOBr3tIKBM96ZqPM5RP6',
+    userSavedItem: '3trmXRM902iOBr3tIKBM96a0XUj9YI',
   },
 };
 
