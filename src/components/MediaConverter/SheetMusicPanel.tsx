@@ -1,0 +1,797 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  Upload,
+  Music,
+  Play,
+  Square,
+  Download,
+  FileCode2,
+  FileText,
+  Loader2,
+  Sliders,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { PDFDocument } from 'pdf-lib';
+import { saveAs } from 'file-saver';
+import { useLanguage } from '../../contexts/LanguageContext';
+
+export interface TranscribedNote {
+  midi: number;
+  name: string; // e.g. 'C4'
+  solfegeKo: string; // e.g. '도'
+  startSec: number;
+  durationSec: number;
+  beats: number; // quantized in quarter-note beats (0.25, 0.5, 1, 2, 4)
+}
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SOLFEGE_KO = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
+
+// Diatonic step index relative to C0 (0=C, 1=D, 2=E, 3=F, 4=G, 5=A, 6=B)
+const DIATONIC_MAP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+const IS_SHARP = [false, true, false, true, false, false, true, false, true, false, true, false];
+
+function midiToNote(midi: number) {
+  const m = Math.max(21, Math.min(108, Math.round(midi)));
+  const pc = m % 12;
+  const oct = Math.floor(m / 12) - 1;
+  return {
+    midi: m,
+    name: `${NOTE_NAMES[pc]}${oct}`,
+    solfegeKo: `${SOLFEGE_KO[pc]}${oct}`,
+  };
+}
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+// Fast YIN-style normalized difference pitch detector for monophonic/melody extraction
+function detectPitchHz(frame: Float32Array, sampleRate: number, minHz = 80, maxHz = 1100): number | null {
+  let rms = 0;
+  for (let i = 0; i < frame.length; i++) {
+    rms += frame[i] * frame[i];
+  }
+  rms = Math.sqrt(rms / frame.length);
+  if (rms < 0.015) return null;
+
+  const minLag = Math.max(8, Math.floor(sampleRate / maxHz));
+  const maxLag = Math.min(Math.floor(frame.length / 2), Math.floor(sampleRate / minHz));
+  if (maxLag <= minLag) return null;
+
+  const diff = new Float32Array(maxLag + 1);
+  for (let tau = minLag; tau <= maxLag; tau++) {
+    let sum = 0;
+    for (let i = 0; i < frame.length - tau; i++) {
+      const d = frame[i] - frame[i + tau];
+      sum += d * d;
+    }
+    diff[tau] = sum;
+  }
+
+  // Cumulative mean normalized difference
+  let runningSum = 0;
+  const cmndf = new Float32Array(maxLag + 1);
+  cmndf[0] = 1;
+  for (let tau = 1; tau <= maxLag; tau++) {
+    runningSum += diff[tau];
+    cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
+  }
+
+  // Find first dip below threshold
+  const threshold = 0.22;
+  let bestTau = -1;
+  for (let tau = minLag; tau < maxLag; tau++) {
+    if (cmndf[tau] < threshold) {
+      while (tau + 1 <= maxLag && cmndf[tau + 1] < cmndf[tau]) {
+        tau++;
+      }
+      bestTau = tau;
+      break;
+    }
+  }
+
+  if (bestTau === -1) {
+    // Fallback to global minimum
+    let minVal = 1;
+    for (let tau = minLag; tau <= maxLag; tau++) {
+      if (cmndf[tau] < minVal) {
+        minVal = cmndf[tau];
+        bestTau = tau;
+      }
+    }
+    if (minVal > 0.38 || bestTau === -1) return null;
+  }
+
+  // Parabolic interpolation for sub-sample precision
+  let betterTau = bestTau;
+  if (bestTau > minLag && bestTau < maxLag) {
+    const s0 = cmndf[bestTau - 1];
+    const s1 = cmndf[bestTau];
+    const s2 = cmndf[bestTau + 1];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (denom !== 0) {
+      betterTau += (s2 - s0) / denom;
+    }
+  }
+
+  return sampleRate / betterTau;
+}
+
+function quantizeBeats(durationSec: number, bpm: number): number {
+  const rawBeats = (durationSec * bpm) / 60;
+  const grid = [0.25, 0.5, 1, 1.5, 2, 3, 4];
+  let best = grid[0];
+  let minDist = Math.abs(rawBeats - best);
+  for (const g of grid) {
+    const d = Math.abs(rawBeats - g);
+    if (d < minDist) {
+      minDist = d;
+      best = g;
+    }
+  }
+  return best;
+}
+
+export const SheetMusicPanel: React.FC = () => {
+  const { lang } = useLanguage();
+  const isEn = lang === 'en';
+  const L = (ko: string, en: string) => (isEn ? en : ko);
+
+  const [fileName, setFileName] = useState<string>('');
+  const [bpm, setBpm] = useState<number>(110);
+  const [maxSeconds, setMaxSeconds] = useState<number>(45);
+  const [showNoteLabels, setShowNoteLabels] = useState<boolean>(true);
+  const [analyzing, setAnalyzing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notes, setNotes] = useState<TranscribedNote[]>([]);
+  const [audioDuration, setAudioDuration] = useState<number>(0);
+
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [activeNoteIdx, setActiveNoteIdx] = useState<number>(-1);
+  const [pdfExporting, setPdfExporting] = useState<boolean>(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const playCtxRef = useRef<AudioContext | null>(null);
+  const playTimersRef = useRef<number[]>([]);
+
+  const stopPlayback = useCallback(() => {
+    playTimersRef.current.forEach((id) => window.clearTimeout(id));
+    playTimersRef.current = [];
+    if (playCtxRef.current) {
+      try {
+        playCtxRef.current.close();
+      } catch {}
+      playCtxRef.current = null;
+    }
+    setIsPlaying(false);
+    setActiveNoteIdx(-1);
+  }, []);
+
+  useEffect(() => {
+    return () => stopPlayback();
+  }, [stopPlayback]);
+
+  const analyzeFile = async (file: File) => {
+    stopPlayback();
+    setAnalyzing(true);
+    setError(null);
+    setFileName(file.name);
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+      await ctx.close();
+
+      setAudioDuration(audioBuffer.duration);
+
+      // Mix down to mono
+      const totalSamples = Math.min(
+        audioBuffer.length,
+        Math.floor(maxSeconds * audioBuffer.sampleRate)
+      );
+      const mono = new Float32Array(totalSamples);
+      const chCount = audioBuffer.numberOfChannels;
+      for (let ch = 0; ch < chCount; ch++) {
+        const data = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < totalSamples; i++) {
+          mono[i] += data[i] / chCount;
+        }
+      }
+
+      const sr = audioBuffer.sampleRate;
+      const winSize = Math.min(4096, Math.max(2048, Math.floor(sr * 0.06)));
+      const hopSize = Math.floor(sr * 0.05); // 50ms resolution
+
+      const rawFrames: { t: number; midi: number | null }[] = [];
+      for (let pos = 0; pos + winSize <= mono.length; pos += hopSize) {
+        const slice = mono.subarray(pos, pos + winSize);
+        const hz = detectPitchHz(slice, sr);
+        if (hz && hz >= 80 && hz <= 1100) {
+          const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+          rawFrames.push({ t: pos / sr, midi });
+        } else {
+          rawFrames.push({ t: pos / sr, midi: null });
+        }
+      }
+
+      // Median filter (window 3) to eliminate single-frame octave glitches
+      const smoothed: { t: number; midi: number | null }[] = rawFrames.map((f, idx) => {
+        const prev = rawFrames[idx - 1]?.midi;
+        const next = rawFrames[idx + 1]?.midi;
+        if (f.midi !== null && prev !== null && next !== null && prev === next && f.midi !== prev) {
+          return { t: f.t, midi: prev };
+        }
+        return f;
+      });
+
+      // Merge consecutive frames of same MIDI note into discrete notes
+      const merged: TranscribedNote[] = [];
+      let curMidi: number | null = null;
+      let curStart = 0;
+      let curEnd = 0;
+
+      const flushNote = () => {
+        if (curMidi === null) return;
+        const dur = curEnd - curStart;
+        if (dur >= 0.09) {
+          const info = midiToNote(curMidi);
+          merged.push({
+            midi: info.midi,
+            name: info.name,
+            solfegeKo: info.solfegeKo,
+            startSec: Number(curStart.toFixed(2)),
+            durationSec: Number(dur.toFixed(2)),
+            beats: quantizeBeats(dur, bpm),
+          });
+        }
+      };
+
+      for (const frame of smoothed) {
+        if (frame.midi === null) {
+          flushNote();
+          curMidi = null;
+          continue;
+        }
+        if (curMidi === frame.midi) {
+          curEnd = frame.t + 0.05;
+        } else {
+          flushNote();
+          curMidi = frame.midi;
+          curStart = frame.t;
+          curEnd = frame.t + 0.05;
+        }
+      }
+      flushNote();
+
+      // Cap to clean readable length (up to 160 notes)
+      setNotes(merged.slice(0, 160));
+      if (merged.length === 0) {
+        setError(
+          L(
+            '뚜렷한 멜로디 음정을 감지하지 못했습니다. 보컬·피아노 등 단선율 악기 위주의 파일로 시도해보세요.',
+            'No clear melodic pitch detected. Try an audio/video file with a clearer lead melody.'
+          )
+        );
+      }
+    } catch (err: any) {
+      setError(
+        L(
+          '오디오 트랙을 디코딩할 수 없습니다. MP3, WAV, MP4, WEBM 등 브라우저 지원 미디어 파일을 올려주세요.',
+          'Failed to decode audio track. Please upload a browser-supported audio or video file (MP3, WAV, MP4, WEBM).'
+        )
+      );
+      setNotes([]);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const renderStaffCanvas = useCallback(
+    (highlightIdx: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const W = 980;
+      const MARGIN_X = 48;
+      const NOTES_PER_SYSTEM = 16;
+      const SYSTEM_H = 148;
+      const TOP_PAD = 92;
+
+      const systems = Math.max(1, Math.ceil(notes.length / NOTES_PER_SYSTEM));
+      const H = TOP_PAD + systems * SYSTEM_H + 40;
+      canvas.width = W;
+      canvas.height = H;
+
+      // Crisp white sheet paper background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      // Sheet Title Header
+      ctx.fillStyle = '#111827';
+      ctx.font = '800 22px "Pretendard", "Malgun Gothic", sans-serif';
+      const titleText = fileName ? fileName.replace(/\.[^.]+$/, '') : 'AllDesk Sheet Music';
+      ctx.fillText(`🎼 ${titleText}`, MARGIN_X, 42);
+
+      ctx.fillStyle = '#6b7280';
+      ctx.font = '500 12px "Pretendard", "Malgun Gothic", sans-serif';
+      ctx.fillText(
+        `Tempo: ♩= ${bpm} BPM  ·  4/4  ·  Notes: ${notes.length}`,
+        MARGIN_X,
+        66
+      );
+
+      // Draw each staff system
+      for (let sys = 0; sys < systems; sys++) {
+        const yBase = TOP_PAD + sys * SYSTEM_H;
+        const staffTop = yBase + 26;
+        const lineGap = 11; // 5 lines: staffTop + 0, 11, 22, 33, 44 (bottom line = E4)
+        const bottomLineY = staffTop + lineGap * 4;
+
+        // 5 Staff lines
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 1.2;
+        for (let l = 0; l < 5; l++) {
+          const ly = staffTop + l * lineGap;
+          ctx.beginPath();
+          ctx.moveTo(MARGIN_X, ly);
+          ctx.lineTo(W - MARGIN_X, ly);
+          ctx.stroke();
+        }
+
+        // Left & Right system borders
+        ctx.beginPath();
+        ctx.moveTo(MARGIN_X, staffTop);
+        ctx.lineTo(MARGIN_X, bottomLineY);
+        ctx.moveTo(W - MARGIN_X, staffTop);
+        ctx.lineTo(W - MARGIN_X, bottomLineY);
+        ctx.stroke();
+
+        // Treble Clef & 4/4 Time Signature
+        ctx.fillStyle = '#111827';
+        ctx.font = '46px serif';
+        ctx.fillText('𝄞', MARGIN_X + 6, bottomLineY + 2);
+        if (sys === 0) {
+          ctx.font = 'bold 16px serif';
+          ctx.fillText('4', MARGIN_X + 42, staffTop + 18);
+          ctx.fillText('4', MARGIN_X + 42, staffTop + 38);
+        }
+
+        const startX = MARGIN_X + (sys === 0 ? 72 : 52);
+        const usableW = W - MARGIN_X - startX - 18;
+        const slotW = usableW / NOTES_PER_SYSTEM;
+
+        const sliceStart = sys * NOTES_PER_SYSTEM;
+        const sliceEnd = Math.min(notes.length, sliceStart + NOTES_PER_SYSTEM);
+
+        for (let i = sliceStart; i < sliceEnd; i++) {
+          const note = notes[i];
+          const localIdx = i - sliceStart;
+          const nx = startX + localIdx * slotW + slotW / 2;
+
+          // Measure bar line every 4 notes
+          if (localIdx > 0 && localIdx % 4 === 0) {
+            ctx.strokeStyle = '#9ca3af';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(startX + localIdx * slotW, staffTop);
+            ctx.lineTo(startX + localIdx * slotW, bottomLineY);
+            ctx.stroke();
+          }
+
+          // Compute vertical diatonic offset relative to E4 (MIDI 64 -> step 4*7 + 2 = 30)
+          const oct = Math.floor(note.midi / 12) - 1;
+          const pc = note.midi % 12;
+          const diatonicStep = oct * 7 + DIATONIC_MAP[pc];
+          const e4Step = 4 * 7 + 2; // E4 = bottom line
+          const stepsAboveE4 = diatonicStep - e4Step;
+          const ny = bottomLineY - stepsAboveE4 * (lineGap / 2);
+
+          // Ledger lines if below E4 (e.g. C4) or above F5
+          ctx.strokeStyle = '#374151';
+          ctx.lineWidth = 1.2;
+          if (stepsAboveE4 <= -2) {
+            for (let s = -2; s >= stepsAboveE4; s -= 2) {
+              const ly = bottomLineY - s * (lineGap / 2);
+              ctx.beginPath();
+              ctx.moveTo(nx - 10, ly);
+              ctx.lineTo(nx + 10, ly);
+              ctx.stroke();
+            }
+          } else if (stepsAboveE4 >= 10) {
+            for (let s = 10; s <= stepsAboveE4; s += 2) {
+              const ly = bottomLineY - s * (lineGap / 2);
+              ctx.beginPath();
+              ctx.moveTo(nx - 10, ly);
+              ctx.lineTo(nx + 10, ly);
+              ctx.stroke();
+            }
+          }
+
+          const isActive = i === highlightIdx;
+          const isOpenHead = note.beats >= 2;
+          const noteColor = isActive ? '#7c3aed' : '#111827';
+
+          // Sharp sign
+          if (IS_SHARP[pc]) {
+            ctx.fillStyle = noteColor;
+            ctx.font = 'bold 13px sans-serif';
+            ctx.fillText('♯', nx - 16, ny + 4);
+          }
+
+          // Note head (tilted oval)
+          ctx.save();
+          ctx.translate(nx, ny);
+          ctx.rotate(-0.3);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 6.2, 4.4, 0, 0, Math.PI * 2);
+          if (isOpenHead) {
+            ctx.strokeStyle = noteColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = noteColor;
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Stem (except whole notes)
+          if (note.beats < 4) {
+            ctx.strokeStyle = noteColor;
+            ctx.lineWidth = 1.6;
+            const stemDown = stepsAboveE4 >= 4;
+            ctx.beginPath();
+            if (stemDown) {
+              ctx.moveTo(nx - 5.5, ny);
+              ctx.lineTo(nx - 5.5, ny + 28);
+            } else {
+              ctx.moveTo(nx + 5.5, ny);
+              ctx.lineTo(nx + 5.5, ny - 28);
+            }
+            ctx.stroke();
+          }
+
+          // Note label below staff
+          if (showNoteLabels) {
+            ctx.fillStyle = isActive ? '#7c3aed' : '#6b7280';
+            ctx.font = '600 10px "Pretendard", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(isEn ? note.name : note.solfegeKo, nx, bottomLineY + 34);
+            ctx.textAlign = 'left';
+          }
+        }
+      }
+    },
+    [notes, fileName, bpm, showNoteLabels, isEn]
+  );
+
+  useEffect(() => {
+    if (notes.length > 0) {
+      renderStaffCanvas(activeNoteIdx);
+    }
+  }, [notes, activeNoteIdx, renderStaffCanvas]);
+
+  const handlePlaySheet = () => {
+    if (isPlaying) {
+      stopPlayback();
+      return;
+    }
+    if (notes.length === 0) return;
+
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new AudioCtx();
+    playCtxRef.current = ctx;
+    setIsPlaying(true);
+
+    let timeOffsetMs = 0;
+    const baseNow = ctx.currentTime + 0.05;
+
+    notes.forEach((n, idx) => {
+      const durSec = Math.max(0.14, (n.beats * 60) / bpm);
+      const startAudio = baseNow + timeOffsetMs / 1000;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(midiToFreq(n.midi), startAudio);
+
+      gain.gain.setValueAtTime(0.001, startAudio);
+      gain.gain.exponentialRampToValueAtTime(0.22, startAudio + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, startAudio + durSec * 0.95);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startAudio);
+      osc.stop(startAudio + durSec);
+
+      const timer = window.setTimeout(() => {
+        setActiveNoteIdx(idx);
+      }, timeOffsetMs);
+      playTimersRef.current.push(timer);
+
+      timeOffsetMs += durSec * 1000;
+    });
+
+    const endTimer = window.setTimeout(() => {
+      stopPlayback();
+    }, timeOffsetMs + 150);
+    playTimersRef.current.push(endTimer);
+  };
+
+  const handleDownloadPng = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.toBlob((blob) => {
+      if (blob) saveAs(blob, `${fileName.replace(/\.[^.]+$/, '') || 'sheet'}_score.png`);
+    });
+  };
+
+  const handleDownloadPdf = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || pdfExporting) return;
+    setPdfExporting(true);
+    try {
+      const pdfDoc = await PDFDocument.create();
+      const pngDataUrl = canvas.toDataURL('image/png');
+      const pngBytes = await fetch(pngDataUrl).then((r) => r.arrayBuffer());
+      const pngImg = await pdfDoc.embedPng(pngBytes);
+
+      const pageW = 595.28; // A4 width
+      const scale = pageW / canvas.width;
+      const pageH = Math.max(841.89, canvas.height * scale);
+      const page = pdfDoc.addPage([pageW, pageH]);
+      page.drawImage(pngImg, {
+        x: 0,
+        y: pageH - canvas.height * scale,
+        width: pageW,
+        height: canvas.height * scale,
+      });
+
+      const pdfBytes = await pdfDoc.save();
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+      saveAs(blob, `${fileName.replace(/\.[^.]+$/, '') || 'sheet'}_score.pdf`);
+    } finally {
+      setPdfExporting(false);
+    }
+  };
+
+  const handleDownloadMusicXml = () => {
+    if (notes.length === 0) return;
+    const divisions = 4;
+    const measuresXml: string[] = [];
+    let curMeasure: string[] = [];
+    let curBeats = 0;
+    let measureNum = 1;
+
+    const pushMeasure = () => {
+      const attr =
+        measureNum === 1
+          ? `<attributes><divisions>${divisions}</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>`
+          : '';
+      measuresXml.push(`<measure number="${measureNum}">${attr}${curMeasure.join('')}</measure>`);
+      measureNum++;
+      curMeasure = [];
+      curBeats = 0;
+    };
+
+    for (const n of notes) {
+      const pc = n.midi % 12;
+      const oct = Math.floor(n.midi / 12) - 1;
+      const step = NOTE_NAMES[pc].replace('#', '');
+      const alter = IS_SHARP[pc] ? '<alter>1</alter>' : '';
+      const durDiv = Math.max(1, Math.round(n.beats * divisions));
+      const typeTag =
+        n.beats >= 4 ? 'whole' : n.beats >= 2 ? 'half' : n.beats >= 1 ? 'quarter' : n.beats >= 0.5 ? 'eighth' : '16th';
+
+      if (curBeats + n.beats > 4 && curMeasure.length > 0) {
+        pushMeasure();
+      }
+      curMeasure.push(
+        `<note><pitch><step>${step}</step>${alter}<octave>${oct}</octave></pitch><duration>${durDiv}</duration><type>${typeTag}</type></note>`
+      );
+      curBeats += n.beats;
+      if (curBeats >= 4) pushMeasure();
+    }
+    if (curMeasure.length > 0) pushMeasure();
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="3.1">
+  <work><work-title>${fileName || 'AllDesk Score'}</work-title></work>
+  <part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list>
+  <part id="P1">${measuresXml.join('')}</part>
+</score-partwise>`;
+
+    const blob = new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml;charset=utf-8' });
+    saveAs(blob, `${fileName.replace(/\.[^.]+$/, '') || 'sheet'}.musicxml`);
+  };
+
+  const handleDownloadTxt = () => {
+    const text = [
+      `[${fileName || 'AllDesk'} 계이름 악보] (BPM: ${bpm})`,
+      '',
+      notes.map((n, i) => `${i + 1}. ${n.solfegeKo} (${n.name}) — ${n.beats}박`).join('\n'),
+    ].join('\n');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    saveAs(blob, `${fileName.replace(/\.[^.]+$/, '') || 'sheet'}_notes.txt`);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Upload & Analysis Options */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-[#1f1f1f] border border-[#e9e9e7] dark:border-[#2f2f2f] shadow-xs space-y-5">
+        <div
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) analyzeFile(f);
+          }}
+          className="border-2 border-dashed border-[#d8d7d3] dark:border-[#383838] hover:border-black dark:hover:border-white rounded-2xl p-8 text-center cursor-pointer transition bg-[#faf9f6] dark:bg-[#232323]"
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="audio/*,video/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) analyzeFile(f);
+            }}
+          />
+          {analyzing ? (
+            <div className="flex flex-col items-center gap-2">
+              <Loader2 className="w-8 h-8 animate-spin text-violet-600" />
+              <p className="text-sm font-bold text-[#37352f] dark:text-white">
+                {L('오디오 음정을 분석해 오선보를 그리는 중...', 'Analyzing audio pitch & generating score...')}
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2">
+              <div className="w-12 h-12 rounded-2xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300 flex items-center justify-center">
+                <Upload className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-bold text-[#37352f] dark:text-white">
+                {L('비디오 또는 음악 파일을 드래그하거나 클릭해 선택하세요', 'Drop a video or audio file here, or click to select')}
+              </p>
+              <p className="text-xs text-[#787774]">
+                {L('지원 형식: MP3, WAV, OGG, M4A, MP4, WEBM, MOV (100% 브라우저 로컬 분석)', 'Supports MP3, WAV, OGG, M4A, MP4, WEBM, MOV (100% browser-local)')}
+              </p>
+              {fileName && (
+                <span className="mt-1 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                  ✓ {fileName} ({audioDuration.toFixed(1)}s)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Settings Row */}
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-1 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 font-semibold text-[#37352f] dark:text-[#e3e2e0]">
+              <Sliders className="w-3.5 h-3.5 text-[#787774]" />
+              <span>BPM: {bpm}</span>
+              <input
+                type="range"
+                min={60}
+                max={180}
+                value={bpm}
+                onChange={(e) => setBpm(Number(e.target.value))}
+                className="w-24 accent-violet-600"
+              />
+            </label>
+
+            <label className="flex items-center gap-2 font-semibold text-[#37352f] dark:text-[#e3e2e0]">
+              <span>{L('최대 분석 길이:', 'Max Length:')}</span>
+              <select
+                value={maxSeconds}
+                onChange={(e) => setMaxSeconds(Number(e.target.value))}
+                className="px-2 py-1 rounded-lg bg-[#f7f6f3] dark:bg-[#282828] border border-[#e9e9e7] dark:border-[#333]"
+              >
+                <option value={20}>20{L('초', 's')}</option>
+                <option value={45}>45{L('초', 's')}</option>
+                <option value={90}>90{L('초', 's')}</option>
+              </select>
+            </label>
+
+            <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-[#37352f] dark:text-[#e3e2e0]">
+              <input
+                type="checkbox"
+                checked={showNoteLabels}
+                onChange={(e) => setShowNoteLabels(e.target.checked)}
+                className="rounded accent-violet-600"
+              />
+              <span>{L('계이름 표시 (도레미)', 'Show Note Names')}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
+      {/* Rendered Sheet Music & Playback / Exports */}
+      {notes.length > 0 && (
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#1f1f1f] border border-[#e9e9e7] dark:border-[#2f2f2f] shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-600" />
+              <h3 className="text-sm font-bold text-[#37352f] dark:text-white">
+                {L('생성된 오선보 악보', 'Generated Sheet Music')} ({notes.length}{L('음표', ' notes')})
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePlaySheet}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                  isPlaying
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-violet-600 hover:bg-violet-700 text-white'
+                }`}
+              >
+                {isPlaying ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>{isPlaying ? L('정지', 'Stop') : L('악보 미리듣기', 'Play Score')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={pdfExporting}
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1 transition"
+              >
+                {pdfExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPng}
+                className="px-3 py-1.5 rounded-xl bg-black dark:bg-white text-white dark:text-black text-xs font-bold flex items-center gap-1 transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PNG</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadMusicXml}
+                className="px-3 py-1.5 rounded-xl bg-[#f7f6f3] dark:bg-[#282828] border border-[#e9e9e7] dark:border-[#333] text-xs font-bold flex items-center gap-1 hover:bg-[#efefed] dark:hover:bg-[#333] transition"
+                title={L('MuseScore 등에서 열 수 있는 MusicXML', 'MusicXML for MuseScore / Finale')}
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
+                <span>MusicXML</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadTxt}
+                className="px-3 py-1.5 rounded-xl bg-[#f7f6f3] dark:bg-[#282828] border border-[#e9e9e7] dark:border-[#333] text-xs font-bold flex items-center gap-1 hover:bg-[#efefed] dark:hover:bg-[#333] transition"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{L('계이름 TXT', 'Notes TXT')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-[#e9e9e7] dark:border-[#333] bg-white">
+            <canvas ref={canvasRef} className="w-full h-auto block min-w-[760px]" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

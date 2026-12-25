@@ -10,8 +10,9 @@ import { NotionPageHeader } from '../NotionLayout/NotionPageHeader';
 import { saveAs } from 'file-saver';
 import { isLocalServer } from '../../utils/installerBridge';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { SheetMusicPanel } from './SheetMusicPanel';
 
-type MediaTab = 'video' | 'audio' | 'url';
+type MediaTab = 'video' | 'audio' | 'sheet' | 'url';
 
 const VIDEO_FORMATS = ['mp4', 'webm', 'avi', 'mov', 'mkv', 'gif'] as const;
 const AUDIO_FORMATS = ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus'] as const;
@@ -57,11 +58,26 @@ const formatBytes = (bytes: number): string => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 };
 
-export const MediaConverterView: React.FC = () => {
+interface MediaConverterViewProps {
+  initialSubTab?: string;
+}
+
+export const MediaConverterView: React.FC<MediaConverterViewProps> = ({ initialSubTab }) => {
   const { lang } = useLanguage();
   const L = (ko: string, en: string) => (lang === 'en' ? en : ko);
 
-  const [activeTab, setActiveTab] = useState<MediaTab>('video');
+  const [activeTab, setActiveTab] = useState<MediaTab>(() => {
+    if (initialSubTab === 'sheet' || initialSubTab === 'audio' || initialSubTab === 'video') {
+      return initialSubTab;
+    }
+    return 'video';
+  });
+
+  useEffect(() => {
+    if (initialSubTab === 'sheet' || initialSubTab === 'audio' || initialSubTab === 'video') {
+      setActiveTab(initialSubTab);
+    }
+  }, [initialSubTab]);
   const [videoJobs, setVideoJobs] = useState<ConvertJob[]>([]);
   const [audioJobs, setAudioJobs] = useState<ConvertJob[]>([]);
   const [videoOutputFmt, setVideoOutputFmt] = useState<VideoFmt>('mp4');
@@ -406,6 +422,17 @@ export const MediaConverterView: React.FC = () => {
           <span>{L('오디오 변환기', 'Audio Converter')}</span>
         </button>
         <button
+          onClick={() => setActiveTab('sheet')}
+          className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition ${
+            activeTab === 'sheet'
+              ? 'bg-black dark:bg-white text-white dark:text-black'
+              : 'text-[#787774] hover:bg-[#efefed] dark:hover:bg-[#2c2c2c]'
+          }`}
+        >
+          <span>🎼</span>
+          <span>{L('악보 생성기', 'Sheet Music Maker')}</span>
+        </button>
+        <button
           onClick={() => setActiveTab('url')}
           className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition ${
             activeTab === 'url'
@@ -417,6 +444,9 @@ export const MediaConverterView: React.FC = () => {
           <span>{L('URL 다운로드', 'URL Download')}</span>
         </button>
       </div>
+
+      {/* ── SHEET MUSIC TAB ─────────────────────────────────────────────────── */}
+      {activeTab === 'sheet' && <SheetMusicPanel />}
 
       {/* ── URL DOWNLOADER TAB ─────────────────────────────────────────────── */}
       {activeTab === 'url' && (

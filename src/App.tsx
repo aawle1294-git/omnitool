@@ -195,7 +195,7 @@ export const App: React.FC = () => {
           )}
           {activeTab === 'compressor' && <CompressorView />}
           {activeTab === 'converter' && <ConverterView />}
-          {activeTab === 'media' && <MediaConverterView />}
+          {activeTab === 'media' && <MediaConverterView initialSubTab={activeSubTab} />}
           {activeTab === 'fun' && <FunToolsView initialSubTab={activeSubTab} />}
           {activeTab === 'installer' && (
             <AppInstallerView

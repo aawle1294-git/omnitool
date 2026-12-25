@@ -95,6 +95,19 @@ export const TOOL_CATALOG: ToolCatalogItem[] = [
     pathEn: 'Files > Media > Converter',
     keywords: ['영상', '동영상', '음악', '오디오', 'mp4', 'mp3', 'wav', 'gif', '변환', '미디어'],
   },
+  {
+    id: 'sheet-music-maker',
+    tab: 'media',
+    subTab: 'sheet',
+    icon: '🎼',
+    nameKo: '비디오 · 음악 악보 생성기',
+    nameEn: 'Audio/Video to Sheet Music',
+    descKo: '비디오(MP4/WEBM)나 음악(MP3/WAV)에서 음정을 추출해 오선보 악보 · PDF · MusicXML 생성',
+    descEn: 'Transcribe pitch from video or audio into a readable musical score, PDF, and MusicXML',
+    pathKo: '파일 > 영상 · 음악 > 악보 생성기',
+    pathEn: 'Files > Media > Sheet Music Maker',
+    keywords: ['악보', '오선보', '계이름', '도레미', '채보', '음악', '비디오', '피아노', 'sheet', 'musicxml', 'score'],
+  },
 
   // ── 스마트 도구 ──
   {
@@ -284,6 +297,7 @@ export const SIDEBAR_FOLDER_TREE: SidebarFolderNode[] = [
         nameEn: 'Media',
         children: [
           { id: 'n-media-conv', icon: '🎬', nameKo: '영상·음악 변환기', nameEn: 'Media Converter', tab: 'media' },
+          { id: 'n-sheet-music', icon: '🎼', nameKo: '악보 생성기', nameEn: 'Sheet Music Maker', tab: 'media', subTab: 'sheet' },
         ],
       },
     ],
